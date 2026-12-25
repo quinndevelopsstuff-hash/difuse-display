@@ -1,6 +1,6 @@
 # Tiny reactor
 
-A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on a Waveshare ESP32-S3-Zero, with a web page at `http://reactor.local`, Apple Home, and updates over WiFi.
+A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on a Waveshare ESP32-S3-Zero, with a web page at `http://reactor.local`, Apple Home, and updates over WiFi. It has nine displays, a focus timer and night mode.
 
 ## Update it
 
@@ -9,6 +9,14 @@ A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on
 ```
 
 This pulls the newest code, builds it, sends it over WiFi, and waits until the reactor says the new version works. If a new version crashes before it has run for 20 seconds and joined WiFi, the board is meant to go back to the last good one.
+
+## Pi core
+
+This display spins faster and turns from blue to red as a Raspberry Pi works harder. On the Pi, run this once:
+
+```
+./pi/install.sh
+```
 
 ## First time
 

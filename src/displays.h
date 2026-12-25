@@ -9,13 +9,14 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, DISPLAYS };
 enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
 
 // What the cycle shows: every display once, in order, each on or off and with its own time.
 struct Cycle {
   struct Step { uint8_t display; bool on; uint16_t seconds; } steps[DISPLAYS] = {
-    {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30}};
+    {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
+    {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -70,7 +71,13 @@ class Reactor {
   float traffic = 0;        // all WiFi traffic heard, 0 to 1
   float brightness = 0.7f;  // slider, 0 to 1
   float hue = 207, saturation = 100;  // the color, as Apple Home counts it; 207 is reactor blue
-  bool followColor = false;           // lava and rain use the chosen color instead of their own
+  // Night mode: while night is true, brightness eases down to nightBrightness
+  bool night = false;
+  float nightBrightness = 0.2f;
+  // How hard the Raspberry Pi is working: load 0 to 1, temperature in Celsius
+  bool piKnown = false;
+  float piLoad = 0, piTemp = 50;
+  bool followColor = false;           // lava, rain, fire and ripples use the chosen color instead of their own
   Cycle cycle;
   bool cycling = true;
   float amps = 0;           // estimate for the LEDs
@@ -88,9 +95,17 @@ class Reactor {
   Mode mode() const { return mode_; }
   Display display() const { return current; }
   void wake(double t) { if (mode_ == ASLEEP || mode_ == STOPPING) { mode_ = BOOTING; since = t; } }
-  void sleep(double t) { if (mode_ == BOOTING || mode_ == RUNNING) { from = level; mode_ = STOPPING; since = t; } }
+  void sleep(double t) { if (mode_ == BOOTING || mode_ == RUNNING) { from = level; mode_ = STOPPING; since = t; stopTimer(t); } }
   void toggle(double t) { mode_ == ASLEEP || mode_ == STOPPING ? wake(t) : sleep(t); }
   void show(Display d, double t) { current = d; shownAt = t; }
+  void pick(Display d, double t) { timerHidden = true; show(d, t); }  // someone chose it, so it covers the timer
+
+  // Focus timer: the ring drains, then the core flares. It shows until someone picks a display, and flares anyway.
+  void startTimer(float seconds, double t) { wake(t); timerFrom = t; timerTo = t + seconds; timerHidden = false; flareAt = -1; }
+  void stopTimer(double t) { timerTo = flareAt = -1; shownAt = t; }
+  bool showingTimer() const { return flareAt >= 0 || (timerTo >= 0 && !timerHidden); }
+  float timerLeft(double t) const { return timerTo < 0 ? 0 : fmaxf(0, (float)(timerTo - t)); }
+
   void next(double t) { show((Display)cycle.after(current), t); }
 
   // hour and minute are 0 to 1 around the face, or below 0 before the time is known
@@ -99,13 +114,19 @@ class Reactor {
     last = t;
     step((float)(t - since), t);
 
-    if (mode_ == RUNNING && cycling) {
+    if (timerTo >= 0 && t >= timerTo) { timerTo = -1; flareAt = t; }
+    if (flareAt >= 0 && t - flareAt > 9) { flareAt = -1; shownAt = t; }
+    bool timing = mode_ == RUNNING && showingTimer();
+    if (mode_ != STOPPING) timerFade = clamp01(timerFade + (timing ? dt : -dt) / 0.8f);
+    nightMix = clamp01(nightMix + (night ? dt : -dt) / 4);
+
+    if (mode_ == RUNNING && cycling && !timing) {
       const Cycle::Step& now = cycle.steps[cycle.find(current)];
-      if (!now.on || t - shownAt > now.seconds) next(t);
+      if (!now.on || t - shownAt > now.seconds || (current == PI_CORE && !piKnown)) next(t);
     }
     if (mode_ == BOOTING || mode_ == RUNNING)
       for (int d = 0; d < DISPLAYS; d++) {
-        bool on = d == (mode_ == BOOTING ? CLOCK : current);
+        bool on = d == (mode_ == BOOTING ? CLOCK : current) && !timing;
         fade[d] = clamp01(fade[d] + (on ? dt : -dt) / 1.1f);
       }
 
@@ -118,6 +139,11 @@ class Reactor {
       if (fade[ORB] > 0) drawOrb(t, fade[ORB] * clamp01(level.core));
       if (fade[LAVA] > 0) drawLava(t, fade[LAVA] * clamp01(level.core));
       if (fade[RAIN] > 0) drawRain(dt, fade[RAIN] * clamp01(level.core));
+      if (fade[FIRE] > 0) drawFire(t, fade[FIRE] * clamp01(level.core));
+      if (fade[RIPPLES] > 0) drawRipples(dt, fade[RIPPLES] * clamp01(level.core));
+      if (fade[HEART] > 0) drawHeart(t, fade[HEART] * clamp01(level.core));
+      if (fade[PI_CORE] > 0) drawPi(t, dt, fade[PI_CORE] * clamp01(level.core));
+      if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));
     }
     finish();
   }
@@ -128,7 +154,9 @@ class Reactor {
   Display current = CLOCK;
   Levels level, from;
   double since = 0, shownAt = 0, last = -1;
-  float fade[DISPLAYS] = {1};
+  float fade[DISPLAYS] = {1}, timerFade = 0, nightMix = 0;
+  double timerFrom = -1, timerTo = -1, flareAt = -1;
+  bool timerHidden = false;
   float color[3] = {0, 0.55f, 1};
   float radius[PIXELS], angle[PIXELS], rgb[PIXELS][3];
 
@@ -283,9 +311,111 @@ class Reactor {
     }
   }
 
+  // Smooth random hills between 0 and 1, for the flames
+  static float hash(int x, int y) {
+    uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return ((h ^ (h >> 16)) & 0xffff) / 65535.0f;
+  }
+  static float hills(float x, float y) {
+    int ix = (int)floorf(x), iy = (int)floorf(y);
+    float a = ease(x - ix), b = ease(y - iy);
+    float top = hash(ix, iy) + (hash(ix + 1, iy) - hash(ix, iy)) * a;
+    float low = hash(ix, iy + 1) + (hash(ix + 1, iy + 1) - hash(ix, iy + 1)) * a;
+    return top + (low - top) * b;
+  }
+
+  void drawFire(double t, float f) {
+    float rise = (float)fmod(t * 2.6, 4096), sway = wave(t, 0.7) * 0.8f;
+    for (int i = 0; i < PIXELS; i++) {
+      float x = i % N, up = N - 1 - i / N;  // height above the bottom
+      float n = 0.65f * hills(x * 0.27f + sway * up * 0.06f, up * 0.22f - rise + 4096) +
+                0.35f * hills(x * 0.6f + 40, up * 0.45f - rise * 1.7f + 8192);
+      float middle = 1 - fabsf(x - 7.5f) / 11;
+      float heat = clamp01((n * 1.5f + 0.35f) * middle - up * 0.075f + (up < 2 ? 0.15f : 0));
+      float red = ease(heat * 2.2f), gold = ease((heat - 0.35f) / 0.6f), tip = ease((heat - 0.8f) / 0.35f);
+      if (followColor) add(i, f * tip * 0.5f, f * (red * 0.45f * 0.55f + tip * 0.4f), f * red * (0.45f + 0.55f * gold));
+      else addPlain(i, f * red * (0.55f + 0.45f * gold), f * (gold * 0.36f + tip * 0.12f), f * tip * 0.05f);
+    }
+  }
+
+  // Drops land on dark water and their rings cross
+  struct Ripple { float x = 0, y = 0, age = -1; } ripples[5];
+  float untilDrop = 0;
+
+  void drawRipples(float dt, float f) {
+    untilDrop -= dt;
+    for (auto& p : ripples) {
+      if (p.age >= 0) { p.age += dt; if (p.age > 4.5f) p.age = -1; }
+      else if (untilDrop <= 0) { p.x = 1 + 13 * roll(); p.y = 1 + 13 * roll(); p.age = 0; untilDrop = 0.7f + 1.5f * roll(); }
+    }
+    for (int i = 0; i < PIXELS; i++) {
+      float light = 0, splash = 0;
+      for (auto& p : ripples) {
+        if (p.age < 0) continue;
+        float d = hypotf(i % N - p.x, i / N - p.y), ring = p.age * 3.4f, dim = 1 - p.age / 4.5f;
+        float w = (d - ring) / 1.05f, inner = (d - ring + 3.6f) / 1.1f;
+        light += dim * dim * (expf(-w * w) + 0.35f * expf(-inner * inner) * clamp01(p.age));
+        if (p.age < 0.5f) splash += (1 - p.age * 2) * expf(-d * d / 1.6f);
+      }
+      light = fminf(1, light); splash = fminf(1, splash);
+      if (followColor) add(i, f * splash * 0.8f, f * (0.02f + light * 0.45f + splash * 0.8f), f * (0.05f + light * 0.85f + splash));
+      else addPlain(i, f * (light * light * 0.12f + splash * 0.7f), f * (0.012f + light * 0.55f + splash * 0.9f), f * (0.06f + light * 0.8f + splash));
+    }
+  }
+
+  // Two beats and a rest, 60 a minute
+  void drawHeart(double t, float f) {
+    float p = (float)fmod(t, 1.0);
+    auto beat = [](float s) { return s < 0 ? 0 : s < 0.07f ? s / 0.07f : expf(-(s - 0.07f) * 8); };
+    float thump = fmaxf(beat(p), 0.65f * beat(p - 0.27f)), size = 2.2f + 2.6f * thump, ring = p * 13;
+    for (int i = 0; i < PIXELS; i++) {
+      float d = radius[i];
+      float body = expf(-(d * d) / (size * size)) * (0.22f + 0.78f * thump), hot = expf(-(d * d) / 3) * thump * 0.6f;
+      float w = (d - ring) / 1.2f, out = expf(-w * w) * 0.35f * clamp01(1 - p * 1.5f);
+      add(i, f * hot, f * (body * 0.55f + out * 0.55f + hot), f * (body + out + hot));
+    }
+  }
+
+  // The Pi's reactor: spins faster with load, and goes from blue to red as it heats up
+  float spin = 0, load = 0, warm = 0;
+
+  void drawPi(double t, float dt, float f) {
+    load += ((piKnown ? piLoad : 0) - load) * fminf(1, dt * 1.5f);
+    warm += ((piKnown ? clamp01((piTemp - 45) / 35) : 0) - warm) * fminf(1, dt);
+    spin = fmodf(spin + dt * (0.06f + 1.3f * load), 1);
+    static const float HEAT[4][3] = {{0, .5f, 1}, {.45f, .2f, 1}, {1, .3f, .05f}, {1, .05f, .02f}};
+    float at = warm * 2.999f, mix = at - (int)at, c[3];
+    for (int k = 0; k < 3; k++) c[k] = (HEAT[(int)at][k] * (1 - mix) + HEAT[(int)at + 1][k] * mix) * (piKnown ? 1 : 0.25f);
+    float pulse = 0.8f + 0.2f * wave(t, 2.1), size = 2.3f + 1.2f * load;
+    for (int i = 0; i < PIXELS; i++) {
+      float d = radius[i], turn = fmodf((angle[i] - spin + 1) * 3, 1);           // three blades
+      float blade = clamp01(1.5f - fabsf(d - 5.8f)) * (turn < 0.12f ? turn / 0.12f : clamp01(1 - (turn - 0.12f) / 0.62f));
+      float core = clamp01(size + 0.8f - d) * pulse, hot = clamp01(size - d) * (0.35f + 0.25f * load) * (piKnown ? 1 : 0.2f);
+      float v = fminf(1, core * 0.8f + blade * (0.5f + 0.5f * load));
+      addPlain(i, f * (c[0] * v + hot), f * (c[1] * v + hot), f * (c[2] * v + hot));
+    }
+  }
+
+  void drawTimer(double t, float f) {
+    bool flaring = flareAt >= 0;
+    float left = flaring || timerTo < 0 ? 0 : (float)((timerTo - t) / (timerTo - timerFrom));
+    float flare = 0;
+    if (flaring) { float s = (float)(t - flareAt); flare = sinf(fmodf(s, 1.8f) / 1.8f * (float)M_PI); flare *= flare; }
+    float calm = flaring ? 1 : 0.5f + 0.1f * wave(t, 1.05), size = 2 + 4.5f * flare;
+    for (int i = 0; i < PIXELS; i++) {
+      float d = radius[i], lit = clamp01((left - angle[i]) * 40 + 0.5f);
+      float ring = flaring ? 0 : clamp01(1.3f - fabsf(d - 6.6f)) * (lit * 0.88f + 0.05f);
+      float core = clamp01(size + 1 - d) * calm, hot = clamp01(size * 0.7f - d) * 0.25f * calm;
+      if (flaring) { core = expf(-(d * d) / (size * size)) * (0.15f + 0.85f * flare); hot = expf(-(d * d) / 5) * flare * 0.8f; }
+      add(i, f * hot, f * ((ring + core) * 0.55f + hot), f * (ring + core + hot));
+    }
+  }
+
   // Brightness, then the power limit, then whole numbers for the LEDs
   void finish() {
-    float scale = brightness * brightness, sum = 0;
+    float now = brightness + (fminf(brightness, nightBrightness) - brightness) * nightMix;
+    float scale = now * now, sum = 0;
     for (auto& p : rgb) for (float& v : p) { v = clamp01(v) * scale; sum += v; }
     amps = sum * AMP_PER_CHANNEL;
     float cut = amps > LED_AMP_LIMIT ? LED_AMP_LIMIT / amps : 1;

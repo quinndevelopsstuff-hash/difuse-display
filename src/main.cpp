@@ -1,4 +1,4 @@
-// Tiny reactor, version 0.5: clock, WiFi map, orb, lava lamp and matrix rain, on the LED panel, a local web page and in Apple Home.
+// Tiny reactor, version 0.6: a 16x16 desk light with nine displays, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -21,7 +21,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.5";
+const char* VERSION_NAME = "0.6";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -34,6 +34,12 @@ Panel panel;
 bool panelFound = false, panelOn = false;
 double testUntil = 0;           // the panel test runs until then
 Preferences prefs;
+// Night mode, in minutes after midnight
+bool nightMode = false;
+int nightFrom = 22 * 60, nightTo = 7 * 60;
+// Sent by fivepi every few seconds, see pi/
+std::atomic<int> piLoad{0}, piTemp{0};
+std::atomic<uint32_t> piHeard{0};
 Cycle newCycle;                 // sent by the page, picked up by loop()
 bool cycleSent = false;
 SemaphoreHandle_t lock;         // guards what the web server reads
@@ -245,6 +251,16 @@ esp_err_t onOpen(httpd_handle_t, int socket) {  // send small replies right away
   setsockopt(socket, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
   return ESP_OK;
 }
+esp_err_t takePi(httpd_req_t* r) {  // POST /pi?load=37&temp=52
+  char query[40], load[8], temp[8];
+  if (httpd_req_get_url_query_str(r, query, sizeof query) != ESP_OK || httpd_query_key_value(query, "load", load, sizeof load) != ESP_OK ||
+      httpd_query_key_value(query, "temp", temp, sizeof temp) != ESP_OK)
+    return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Missing load or temp");
+  piLoad = constrain(atoi(load), 0, 100);
+  piTemp = constrain(atoi(temp), 0, 120);
+  piHeard = millis() | 1;
+  return httpd_resp_send(r, "ok", 2);
+}
 esp_err_t takeCycle(httpd_req_t* r) {  // POST /cycle?v=0.1.60-1.0.15
   char query[160], v[150];
   Cycle c;
@@ -273,6 +289,7 @@ void startServer() {
   route("/status", HTTP_GET, sendStatus);
   route("/do", HTTP_POST, takeCommand);
   route("/cycle", HTTP_POST, takeCycle);
+  route("/pi", HTTP_POST, takePi);
 }
 
 String quoted(const String& s) {
@@ -298,6 +315,11 @@ void shareStatus(bool timeKnown) {
   char cycle[150];
   reactor.cycle.write(cycle, sizeof cycle);
   j += ",\"cycle\":\"" + String(cycle) + "\",\"follow\":" + String(reactor.followColor ? "true" : "false");
+  j += ",\"timer\":" + String((int)ceilf(reactor.timerLeft(seconds()))) + ",\"timerShown\":" + String(reactor.showingTimer() ? 1 : 0);
+  j += ",\"night\":" + String(nightMode ? 1 : 0);
+  j += ",\"nightNow\":" + String(reactor.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
+  j += ",\"nightBright\":" + String((int)lroundf(reactor.nightBrightness * 100));
+  j += ",\"piKnown\":" + String(reactor.piKnown ? "true" : "false") + ",\"piLoad\":" + String(piLoad.load()) + ",\"piTemp\":" + String(piTemp.load());
   j += ",\"panel\":" + String(!panelFound ? 2 : panelOn ? 1 : 0) + ",\"test\":" + String(seconds() < testUntil ? 1 : 0);
   j += ",\"turns\":" + String((int)panel.layout.turns) + ",\"mirror\":" + String((int)panel.layout.mirror);
   j += ",\"zigzag\":" + String((int)panel.layout.zigzag) + ",\"red\":" + String((int)panel.layout.redFirst);
@@ -340,6 +362,10 @@ void setup() {
   reactor.brightness = nowBright / 100.0f;
   reactor.hue = nowHue;
   reactor.saturation = nowSat;
+  nightMode = prefs.getInt("night", 0);
+  nightFrom = prefs.getInt("nightFrom", nightFrom);
+  nightTo = prefs.getInt("nightTo", nightTo);
+  reactor.nightBrightness = prefs.getInt("nightBright", 20) / 100.0f;
   reactor.followColor = prefs.getInt("follow", 0);
   reactor.cycle.read(prefs.getString("cycle", "").c_str());  // keeps the usual cycle if nothing is saved
 
@@ -367,14 +393,19 @@ void loop() {
 
   Command c;
   while (xQueueReceive(commands, &c, 0) == pdTRUE) {
-    if (c.what == 'd' && c.value >= 0 && c.value < DISPLAYS) { reactor.cycling = false; reactor.wake(t); reactor.show((Display)c.value, t); }
-    if (c.what == 'a') { reactor.cycling = true; reactor.wake(t); reactor.show(reactor.display(), t); }
+    if (c.what == 'd' && c.value >= 0 && c.value < DISPLAYS) { reactor.cycling = false; reactor.wake(t); reactor.pick((Display)c.value, t); }
+    if (c.what == 'a') { reactor.cycling = true; reactor.wake(t); reactor.pick(reactor.display(), t); }
     if (c.what == 'p') reactor.toggle(t);
     if (c.what == 'b') { reactor.brightness = constrain(c.value, 5, 100) / 100.0f; saveAt = t + 2; }
     if (c.what == 'o') { if (c.value) reactor.wake(t); else reactor.sleep(t); }
     if (c.what == 'h' || c.what == 'k') { reactor.hue = constrain(c.value, 0, 360); saveAt = t + 2; }
     if (c.what == 's') { reactor.saturation = constrain(c.value, 0, 100); saveAt = t + 2; }
     if (c.what == 'P') { panelOn = c.value; prefs.putInt("panelOn", panelOn); }
+    if (c.what == 'S') { if (c.value > 0) reactor.startTimer(constrain(c.value, 1, 180) * 60, t); else reactor.stopTimer(t); }
+    if (c.what == 'N') { nightMode = c.value; prefs.putInt("night", nightMode); }
+    if (c.what == 'U') { nightFrom = constrain(c.value, 0, 1439); prefs.putInt("nightFrom", nightFrom); }
+    if (c.what == 'V') { nightTo = constrain(c.value, 0, 1439); prefs.putInt("nightTo", nightTo); }
+    if (c.what == 'W') { int v = constrain(c.value, 10, 60); reactor.nightBrightness = v / 100.0f; prefs.putInt("nightBright", v); }
     if (c.what == 'F') { reactor.followColor = c.value; prefs.putInt("follow", reactor.followColor); }
     if (c.what == 'T') testUntil = c.value ? t + 600 : 0;
     if (c.what == 'L') { panel.layout = Layout::unpack(c.value); prefs.putInt("layout", panel.layout.pack()); }
@@ -412,12 +443,19 @@ void loop() {
   gettimeofday(&now, nullptr);
   bool timeKnown = now.tv_sec > 1700000000;
   float hour = -1, minute = -1;
+  reactor.night = false;
   if (timeKnown) {
     tm local;
     localtime_r(&now.tv_sec, &local);
     minute = (local.tm_min + (local.tm_sec + now.tv_usec / 1e6f) / 60) / 60;
     hour = (local.tm_hour % 12 + minute) / 12;
+    int at = local.tm_hour * 60 + local.tm_min;
+    reactor.night = nightMode && (nightFrom <= nightTo ? at >= nightFrom && at < nightTo : at >= nightFrom || at < nightTo);
   }
+  uint32_t heardPi = piHeard;
+  reactor.piKnown = heardPi && millis() - heardPi < 20000;
+  reactor.piLoad = piLoad / 100.0f;
+  reactor.piTemp = piTemp;
   reactor.render(t, hour, minute);
 
   xSemaphoreTake(lock, portMAX_DELAY);
