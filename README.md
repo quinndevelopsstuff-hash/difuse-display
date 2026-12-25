@@ -1,0 +1,38 @@
+# Tiny reactor
+
+A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on a Waveshare ESP32-S3-Zero, with a web page at `http://reactor.local`, Apple Home, and updates over WiFi.
+
+## Update it
+
+```
+./update.sh
+```
+
+This pulls the newest code, builds it, sends it over WiFi, and waits until the reactor says the new version works. If a new version crashes before it has run for 20 seconds and joined WiFi, the board is meant to go back to the last good one.
+
+## First time
+
+```
+./setup.sh
+pio run -t upload
+```
+
+Hold BOOT while plugging in the board, and press RESET afterwards. `setup.sh` saves your WiFi details and an update password in `src/secrets.h` and `ota.ini`. Git ignores both files, so they stay on your computer.
+
+To add it to Apple Home, pick **Tiny Reactor** under Add Accessory, More options. The code is 466-37-726.
+
+## Wiring
+
+| Panel (DIN plug) | Board |
+|---|---|
+| Red, 5V | 5V |
+| White, GND | GND |
+| Green, DIN | 2 |
+
+Power it from a USB-C charger, not a computer's USB port. The code limits the lit LEDs to 0.7 amps. Don't raise that without a different power setup. Tape the panel's spare red and black wires apart, since they are live.
+
+## What's here
+
+- `src/displays.h` draws every display. `panel.h` drives the LEDs, `page.h` is the web page, and `main.cpp` ties it together.
+- `case/` has the 3D-printed case: shell, back (lid) and stand. Print the stand at 100% infill.
+- `sim/build.sh` runs the same code on a computer, without a board.

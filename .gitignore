@@ -1,0 +1,7 @@
+# Made on your own computer by setup.sh. Never commit these.
+src/secrets.h
+ota.ini
+
+.pio/
+.vscode/
+sim/build/

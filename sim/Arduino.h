@@ -1,0 +1,32 @@
+#pragma once
+#include <string>
+#include <cstring>
+#include <cstdio>
+#include <cstdlib>
+#include <cmath>
+#include <cstdint>
+#include <mutex>
+#include <queue>
+#include <chrono>
+#include <thread>
+#define ESP_ARDUINO_VERSION_MAJOR 2
+struct String{std::string s;String(const char*c=""):s(c){}String(const std::string&c):s(c){}
+explicit String(int v):s(std::to_string(v)){}explicit String(unsigned v):s(std::to_string(v)){}explicit String(long v):s(std::to_string(v)){}
+String(float v,unsigned d){char b[32];snprintf(b,32,"%.*f",d,v);s=b;}
+size_t length()const{return s.size();}char operator[](size_t i)const{return s[i];}const char*c_str()const{return s.c_str();}
+String&operator+=(const String&o){s+=o.s;return*this;}String&operator+=(const char*o){s+=o;return*this;}String&operator+=(char o){s+=o;return*this;}};
+inline String operator+(const String&a,const String&b){return String(a.s+b.s);}inline String operator+(const char*a,const String&b){return String(a+b.s);}inline String operator+(const String&a,const char*b){return String(a.s+b);}
+struct Ser{void begin(int){}void println(const String&s=""){puts(s.c_str());fflush(stdout);}void print(const String&s){printf("%s",s.c_str());}};inline Ser Serial;
+inline int64_t esp_timer_get_time(){static auto t0=std::chrono::steady_clock::now();return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count();}
+inline void delay(int ms){std::this_thread::sleep_for(std::chrono::milliseconds(ms));}
+inline uint32_t touchRead(int){FILE*f=fopen("/tmp/touch","r");if(f){fclose(f);return 52000;}return 27000+rand()%400;}
+inline void neopixelWrite(int,int,int,int){}inline void configTzTime(const char*z,const char*,const char*){setenv("TZ",z,1);}
+#define constrain(x,a,b) ((x)<(a)?(a):(x)>(b)?(b):(x))
+typedef std::mutex*SemaphoreHandle_t;inline SemaphoreHandle_t xSemaphoreCreateMutex(){return new std::mutex;}
+#define portMAX_DELAY 0
+#define pdTRUE 1
+inline void xSemaphoreTake(SemaphoreHandle_t m,int){m->lock();}inline void xSemaphoreGive(SemaphoreHandle_t m){m->unlock();}
+struct Q{std::mutex m;std::queue<std::string>q;size_t n;};typedef Q*QueueHandle_t;
+inline Q*xQueueCreate(int,size_t n){auto q=new Q;q->n=n;return q;}
+inline int xQueueSend(Q*q,const void*p,int){std::lock_guard<std::mutex>l(q->m);q->q.push(std::string((const char*)p,q->n));return 1;}
+inline int xQueueReceive(Q*q,void*p,int){std::lock_guard<std::mutex>l(q->m);if(q->q.empty())return 0;memcpy(p,q->q.front().data(),q->n);q->q.pop();return 1;}
