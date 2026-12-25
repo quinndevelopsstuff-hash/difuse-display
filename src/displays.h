@@ -9,14 +9,15 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, DISPLAYS };
 enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
 
 // What the cycle shows: every display once, in order, each on or off and with its own time.
 struct Cycle {
   struct Step { uint8_t display; bool on; uint16_t seconds; } steps[DISPLAYS] = {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
-    {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30}};
+    {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30},
+    {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -111,6 +112,8 @@ class Difuse {
   bool showingTimer() const { return flareAt >= 0 || (timerTo >= 0 && !timerHidden); }
   float timerLeft(double t) const { return timerTo < 0 ? 0 : fmaxf(0, (float)(timerTo - t)); }
 
+  void shuffle(uint32_t seed) { dice = seed | 1; }  // so it plays out differently after every start
+
   void next(double t) { show((Display)cycle.after(current), t); }
 
   // hour and minute are 0 to 1 around the face, or below 0 before the time is known
@@ -151,6 +154,10 @@ class Difuse {
       if (fade[SUN] > 0) drawSun(t, fade[SUN] * clamp01(level.core));
       if (fade[MOON] > 0) drawMoon(t, fade[MOON] * clamp01(level.core));
       if (fade[DRAWING] > 0) drawDrawing(fade[DRAWING] * clamp01(level.core));
+      if (fade[EMBER] > 0) drawEmber(dt, fade[EMBER] * clamp01(level.core));
+      if (fade[LIFE] > 0) drawLife(dt, fade[LIFE] * clamp01(level.core));
+      if (fade[BLACK_HOLE] > 0) drawBlackHole(t, dt, fade[BLACK_HOLE] * clamp01(level.core));
+      if (fade[NOVA] > 0) drawNova(t, dt, fade[NOVA] * clamp01(level.core)); else novaAge = -1;
       if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));
     }
     finish();
@@ -457,6 +464,175 @@ class Difuse {
       for (auto& s : STARS) star += blob(i % N, i / N, s[0], s[1], 0.6f) * (0.16f + 0.10f * wave(t, s[2], s[0]));
       star *= 1 - disc;
       addPlain(i, f * (v + halo + star), f * (v * 0.86f + halo * 0.9f + star), f * (v * 0.62f + halo + star * 1.2f + disc * 0.012f + 0.008f));
+    }
+  }
+
+  // Steel wool touched by a 9 volt battery: sparks creep along the strands, glow orange and die. Burnt wool grows back.
+  float heat[PIXELS] = {}, burnt[PIXELS] = {}, untilSpark = 0, emberStep = 0;
+
+  void drawEmber(float dt, float f) {
+    constexpr float STEP = 0.05f;
+    for (emberStep += dt; emberStep >= STEP; emberStep -= STEP) {
+      untilSpark -= STEP;
+      if (untilSpark <= 0) {
+        int i = (int)(roll() * PIXELS);
+        if (burnt[i] < 0.3f) { heat[i] = 1; burnt[i] = 1; }
+        untilSpark = 0.08f + 0.5f * roll();
+      }
+      for (int i = 0; i < PIXELS; i++) {
+        if (heat[i] > 0.45f) {  // still hot enough to light the strand next to it
+          int dx = (int)(roll() * 3) - 1, dy = (int)(roll() * 3) - 1, x = i % N + dx, y = i / N + dy;
+          if (x >= 0 && x < N && y >= 0 && y < N) {
+            int j = y * N + x;
+            float strand = hills(x * 0.45f + 70, y * 0.45f), along = clamp01(1 - fabsf(strand - 0.5f) * 7);
+            if (burnt[j] < 0.25f && roll() < 0.035f + 0.60f * along) { heat[j] = 0.75f + 0.25f * roll(); burnt[j] = 1; }
+          }
+        }
+        heat[i] *= 0.90f + 0.08f * roll();  // uneven cooling is the twinkle
+        if (heat[i] < 0.004f) heat[i] = 0;
+        burnt[i] = fmaxf(0, burnt[i] - STEP / 7);
+      }
+    }
+    for (int i = 0; i < PIXELS; i++) {
+      float h = heat[i], g = h * sqrtf(h);
+      addPlain(i, f * h, f * g * 0.40f, f * g * g * 0.07f);
+    }
+  }
+
+  // Conway's Game of Life, with edges that wrap around. On a grid this small every pattern ends up still or looping,
+  // so once a picture repeats, a fresh starter (the B-heptomino) lands in the emptiest of a few random spots.
+  uint16_t cells[N] = {};
+  uint32_t seen[64] = {};  // no loop on 16x16 was longer than 64 steps in 20,000 random games
+  int seenAt = 0;
+  float lifeStep = 0, glow[PIXELS] = {};
+  bool alive(int x, int y) const { return cells[y & 15] >> (x & 15) & 1; }
+
+  void dropStarter() {
+    static const int8_t SHAPE[7][2] = {{0, 0}, {2, 0}, {3, 0}, {0, 1}, {1, 1}, {2, 1}, {1, 2}};
+    int bestX = 0, bestY = 0, fewest = 99;
+    for (int k = 0; k < 6; k++) {
+      int x = (int)(roll() * N), y = (int)(roll() * N), count = 0;
+      for (int j = -1; j < 5; j++) for (int i = -1; i < 5; i++) count += alive(x + i, y + j);
+      if (count < fewest) { fewest = count; bestX = x; bestY = y; }
+    }
+    int way = (int)(roll() * 8);
+    for (auto& s : SHAPE) {
+      int x = way & 1 ? 3 - s[0] : s[0], y = way & 2 ? 3 - s[1] : s[1];
+      if (way & 4) { int swap = x; x = y; y = swap; }
+      cells[(bestY + y) & 15] |= 1 << ((bestX + x) & 15);
+    }
+  }
+  void stepLife() {
+    uint16_t born[N] = {};
+    uint32_t mark = 2166136261u;
+    for (int y = 0; y < N; y++) {
+      for (int x = 0; x < N; x++) {
+        int n = -alive(x, y);
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) n += alive(x + i, y + j);
+        if (n == 3 || (n == 2 && alive(x, y))) born[y] |= 1 << x;
+      }
+      mark = (mark ^ born[y]) * 16777619u;
+      mark ^= mark >> 15;
+    }
+    memcpy(cells, born, sizeof cells);
+    bool again = false;
+    for (uint32_t s : seen) if (s == mark) again = true;
+    seen[seenAt++ % 64] = mark;
+    if (again) { dropStarter(); memset(seen, 0, sizeof seen); }
+  }
+  void drawLife(float dt, float f) {
+    lifeStep += dt;
+    if (lifeStep > 0.28f) { lifeStep = fmodf(lifeStep, 0.28f); stepLife(); }
+    for (int i = 0; i < PIXELS; i++) {
+      bool on = alive(i % N, i / N);
+      glow[i] += ((on ? 1 : 0) - glow[i]) * fminf(1, dt * (on ? 14 : 5));  // quick to light, slower to fade
+      if (glow[i] < 0.004f) glow[i] = 0;
+      float v = glow[i], fresh = v * (1 - v) * 4;                          // cells flash paler as they change
+      add(i, f * fresh * 0.04f, f * (v * v * 0.5f + fresh * 0.05f), f * (v * v * 0.9f + fresh * 0.06f));
+    }
+  }
+
+  // A black hole: a dark middle, light bent into a ring around it, and a tilted disk of hot gas spiraling in.
+  // The side that spins toward you is brighter.
+  struct Clump { float out = 0, turn = 0; } clumps[6];
+
+  void drawBlackHole(double t, float dt, float f) {
+    constexpr float FLAT = 0.30f, LEAN = 0.38f, EDGE = 3.7f;
+    const float cs = cosf(LEAN), sn = sinf(LEAN);
+    float cx[6], cy[6], dim[6];
+    for (int k = 0; k < 6; k++) {
+      Clump& c = clumps[k];
+      if (c.out < 4.6f) { c.turn = roll() * 2 * (float)M_PI; c.out = c.out == 0 ? 5 + 4.5f * roll() : 9.5f + roll(); }
+      c.out -= dt * (0.22f + 2.2f / (c.out * c.out));                        // falls faster as it gets closer
+      c.turn = fmodf(c.turn + dt * 15 / (c.out * sqrtf(c.out)), 2 * (float)M_PI);  // and orbits faster too
+      cx[k] = c.out * cosf(c.turn); cy[k] = c.out * sinf(c.turn);
+      dim[k] = clamp01((10.3f - c.out) * 0.8f) * clamp01((c.out - 4.5f) * 1.5f);
+    }
+    float breath = 0.92f + 0.08f * wave(t, 0.9);
+    for (int i = 0; i < PIXELS; i++) {
+      float x = i % N - 7.5f, y = i / N - 7.5f, r = radius[i];
+      float u = x * cs - y * sn, v = x * sn + y * cs, w = v / FLAT, out = sqrtf(u * u + w * w);
+      float side = 1 - 0.55f * u / fmaxf(out, 1);
+      float gas = clamp01((out - 4.6f) * 1.2f) * clamp01((10.5f - out) / 3) * 0.30f * (5 / fmaxf(out, 3));
+      for (int k = 0; k < 6; k++) {
+        float dx = u - cx[k], dy = (w - cy[k]) * 0.6f, d = dx * dx + dy * dy;
+        if (d < 9) gas += expf(-d / 1.7f) * 0.75f * dim[k];
+      }
+      if (v < 0) gas *= clamp01(r - EDGE);                                    // the far half goes behind the hole
+      gas *= side;
+      float q = (r - EDGE - 0.55f) / 0.6f, ring = expf(-q * q) * (0.80f - 0.35f * u / fmaxf(r, 1)) * breath;
+      if (v > 0) ring *= 0.6f;
+      float hot = clamp01((7.8f - out) / 3.5f);
+      addPlain(i, f * (gas + ring), f * (gas * (0.20f + 0.32f * hot) + ring * 0.60f), f * (gas * 0.10f * hot + ring * 0.26f));
+    }
+  }
+
+  // A glowing gas cloud with a star in it. The star swells, falls in, and goes supernova.
+  // The blast wave leaves a new cloud behind it, in new colors, and it starts again.
+  float novaAge = -1, novaX = 7.5f, novaY = 7.5f;
+  int novaOld = 0, novaNew = 1, novaSeed = 0;
+
+  void cloud(int look, int seed, float x, float y, float drift, float* c) const {
+    static const float LOOKS[4][3][3] = {
+        {{.45f, .02f, .55f}, {.95f, .10f, .28f}, {.02f, .28f, .55f}},   // violet, rose, blue
+        {{.01f, .30f, .36f}, {.05f, .60f, .42f}, {.80f, .28f, .03f}},   // teal, sea green, amber
+        {{.60f, .04f, .05f}, {1, .30f, .04f}, {.10f, .10f, .60f}},      // red, orange, indigo
+        {{.03f, .08f, .60f}, {.10f, .50f, .85f}, {.70f, .06f, .45f}}};  // deep blue, sky, magenta
+    float o = seed * 37.0f;
+    float a = hills(x * 0.21f + o + drift, y * 0.21f + 9), b = hills(x * 0.33f + o, y * 0.33f - drift + 4200);
+    float d = hills(x * 0.27f - drift * 0.7f + 4300, y * 0.27f + o);
+    a = ease((a - 0.25f) * 1.6f); b = ease((b - 0.42f) * 2.2f); d = ease((d - 0.5f) * 2.4f);
+    for (int k = 0; k < 3; k++) c[k] = 0.42f * a * LOOKS[look][0][k] + 0.62f * a * b * LOOKS[look][1][k] + 0.5f * d * LOOKS[look][2][k];
+  }
+
+  void drawNova(double t, float dt, float f) {
+    constexpr float SWELL = 9, FALL = 13, BLAST = 14, END = 30;
+    if (novaAge < 0 || novaAge >= END) {
+      novaOld = novaAge < 0 ? (int)(roll() * 4) : novaNew;
+      novaNew = (novaOld + 1 + (int)(roll() * 3)) % 4;
+      novaSeed = novaAge < 0 ? (int)(roll() * 40) : novaSeed + 1;
+      novaX = 5.5f + 4 * roll(); novaY = 5.5f + 4 * roll();
+      novaAge = 0;
+    }
+    float s = novaAge, drift = (float)fmod(t * 0.13, 2048);
+    novaAge += dt;
+    float swell = ease((s - SWELL) / (FALL - SWELL)), fall = ease((s - FALL) / (BLAST - FALL)), since = s - BLAST;
+    float star = clamp01(s / 3) * (0.55f + 0.12f * wave(t, 5.3) + 0.6f * swell) * (since < 0 ? 1 - 0.7f * fall : 0);
+    float size = (0.75f + 1.5f * swell) * (1 - 0.65f * fall), hush = 1 - 0.75f * fall * (since < 0 ? 1 : 0);
+    float burst = since < 0 ? 0 : ease(since / 0.35f) * expf(-fmaxf(0, since - 0.35f) * 1.8f);  // eases up, never a strobe
+    float wide = 1.5f + 1.8f * ease(since / 1.2f), front = since < 0 ? -9 : 2 + 6.2f * powf(since, 0.55f);
+    float shell = since < 0 ? 0 : ease(since / 0.35f) * expf(-since * 0.35f);
+    float bloom = since < 0 ? 0 : 0.12f + 0.88f * ease((since - 0.8f) / 5) + 0.5f * ease((since - 2) / 3) * (1 - ease((since - 6) / 6));  // the new gas lights up slowly
+    for (int i = 0; i < PIXELS; i++) {
+      float x = i % N, y = i / N, d = hypotf(x - novaX, y - novaY), c[3], n[3];
+      float behind = since < 0 ? 0 : ease((front - d) / 2.5f + 0.5f);
+      if (behind < 1) cloud(novaOld, novaSeed, x, y, drift, c); else c[0] = c[1] = c[2] = 0;
+      if (behind > 0) cloud(novaNew, novaSeed + 1, x, y, drift, n); else n[0] = n[1] = n[2] = 0;
+      float lit = hush * (1 - behind) * (since < 0 ? 1 : 0.35f), fresh = behind * bloom;
+      float g = expf(-(d * d) / (size * size)) * star, b = expf(-(d * d) / (wide * wide)) * burst;
+      float q = (d - front) / 1.1f, edge = expf(-q * q) * shell;
+      addPlain(i, f * (c[0] * lit + n[0] * fresh + g + b + edge * 0.90f), f * (c[1] * lit + n[1] * fresh + g * (0.85f - 0.5f * swell) + b * 0.80f + edge * 0.26f),
+                  f * (c[2] * lit + n[2] * fresh + g * (0.7f - 0.6f * swell) + b * 0.62f + edge * 0.34f));
     }
   }
 
