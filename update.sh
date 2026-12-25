@@ -9,7 +9,7 @@ answers() { status "$1" | grep -q '"slot"'; }
 find_board() {
   address=$(sed -n 's/^address = //p' ota.ini)
   [ -n "$address" ] && answers "$address" && return
-  echo "Looking for the reactor on your network..."
+  echo "Looking for the reactor on your network. This can take 20 seconds..."
   local net; net=$(ip -4 route show default | awk '{print $3; exit}' | cut -d. -f1-3)
   address=$(seq 254 | xargs -P 60 -I{} sh -c "curl -sm 3 http://$net.{}/status | grep -q '\"slot\"' && echo $net.{}" | head -1)
   [ -n "$address" ] || { echo "Can't find it. Is it plugged in, and does its page open on your phone?"; exit 1; }
