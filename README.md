@@ -1,6 +1,6 @@
-# Tiny reactor
+# Difuse
 
-A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on a Waveshare ESP32-S3-Zero, with a web page at `http://reactor.local`, Apple Home, and updates over WiFi. It has eleven displays, a focus timer and night mode.
+A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on a Waveshare ESP32-S3-Zero, with a web page at `http://difuse.local`, Apple Home, and updates over WiFi. It has eleven displays, a focus timer and night mode.
 
 ## Update it
 
@@ -8,11 +8,11 @@ A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on
 ./update.sh
 ```
 
-This pulls the newest code, builds it, sends it over WiFi, and waits until the reactor says the new version works. If a new version crashes before it has run for 20 seconds and joined WiFi, the board is meant to go back to the last good one.
+This pulls the newest code, builds it, sends it over WiFi, and waits until Difuse says the new version works. If a new version crashes before it has run for 20 seconds and joined WiFi, the board is meant to go back to the last good one.
 
 ## Put it on your phone
 
-Open `http://reactor.local` in Safari, tap Share, then Add to Home Screen. It opens full screen with its own icon. It talks straight to the reactor, so it only works on your home WiFi.
+Open `http://difuse.local` in Safari, tap Share, then Add to Home Screen. It opens full screen with its own icon. It talks straight to the board, so it only works on your home WiFi.
 
 ## Pi core
 
@@ -31,7 +31,7 @@ pio run -t upload
 
 Hold BOOT while plugging in the board, and press RESET afterwards. `setup.sh` saves your WiFi details and an update password in `src/secrets.h` and `ota.ini`. Git ignores both files, so they stay on your computer.
 
-To add it to Apple Home, pick **Tiny Reactor** under Add Accessory, More options. The code is 466-37-726.
+To add it to Apple Home, pick **Difuse** under Add Accessory, More options. The code is 466-37-726.
 
 ## Wiring
 

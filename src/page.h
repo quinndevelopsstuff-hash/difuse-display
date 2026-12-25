@@ -1,9 +1,9 @@
 #pragma once
 static const char PAGE[] = R"PAGE(<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Tiny reactor</title>
+<html lang="en"><head><meta charset="utf-8"><title>Difuse</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0c0c12"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Reactor"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Difuse"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/icon.png"><link rel="icon" href="/icon.png">
 <style>
 @font-face{font-family:Outfit;src:url(/font.woff2) format("woff2");font-weight:400 600;font-display:swap}
@@ -61,7 +61,7 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 
 <section class="view" id="now">
 <button id="panel" aria-label="Sleep or wake"><canvas id="c" width="480" height="480"></canvas></button>
-<div class="name"><div><h1 id="title" tabindex="-1">Reactor</h1><p class="dim" id="say">Connecting...</p></div>
+<div class="name"><div><h1 id="title" tabindex="-1">Difuse</h1><p class="dim" id="say">Connecting...</p></div>
 <div style="display:flex;flex:none"><button class="round flip" id="cycling" style="height:56px;padding:0" aria-label="Cycle through the displays" aria-pressed="false"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5"/></svg></button><button class="round white" id="next" aria-label="Next display"><svg width="22" height="22" viewBox="0 0 22 22"><path d="M4 11h13M12 5.500l5.500 5.500-5.500 5.500"/></svg></button></div></div>
 <div class="card"><label for="bright" style="display:flex;justify-content:space-between"><span>Brightness</span><span id="brightNow">70%</span></label>
 <input id="bright" type="range" min="5" max="100" value="70"><div class="dots" id="dots"></div></div>
@@ -83,7 +83,7 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 <div class="card"><label for="nb" style="display:flex;justify-content:space-between"><span>Night brightness</span><span id="nbNow">20%</span></label><input id="nb" type="range" min="10" max="60" value="20"></div></section>
 
 <section class="view" id="d-color" hidden><h1 tabindex="-1">Color</h1>
-<div class="card" style="margin-top:16px"><div class="line"><label for="hue">Any color</label><button class="act" id="blue">Reactor blue</button></div><input id="hue" type="range" min="0" max="360" value="207"></div>
+<div class="card" style="margin-top:16px"><div class="line"><label for="hue">Any color</label><button class="act" id="blue">Difuse blue</button></div><input id="hue" type="range" min="0" max="360" value="207"></div>
 <div class="card"><label class="line">Use it for lava, rain, fire and ripples<input id="follow" type="checkbox"></label></div></section>
 
 <section class="view" id="d-panel" hidden><h1 tabindex="-1" style="margin-bottom:16px">LED panel</h1>
@@ -92,7 +92,7 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 <div class="card" id="setup" hidden><p>Make the real panel match the picture above, in this order.</p>
 <ol style="margin-top:8px"><li>Anything striped or scrambled, even just the corner squares?<button class="act" id="zigzag">Fix rows</button></li><li>Arrow not pointing up?<button class="act" id="turn">Turn it</button></li><li>Red square not at the top left?<button class="act" id="mirror">Mirror it</button></li><li>Red and green swapped?<button class="act" id="red">Swap colors</button></li></ol></div></section>
 
-<section class="view" id="d-place" hidden><h1 tabindex="-1">Location</h1><p class="dim" style="margin:6px 0 14px">For sunrise and sunset. A rough spot is fine, and it stays on the reactor.</p>
+<section class="view" id="d-place" hidden><h1 tabindex="-1">Location</h1><p class="dim" style="margin:6px 0 14px">For sunrise and sunset. A rough spot is fine, and it stays on Difuse.</p>
 <div class="card"><label class="line">Latitude<input id="lat" type="text" autocomplete="off"></label><label class="line">Longitude<input id="lon" type="text" autocomplete="off"></label><div class="line"><span class="dim">Like 40 and -90</span><button class="act" id="place">Save</button></div></div></section>
 
 <section class="view" id="d-nets" hidden><h1 tabindex="-1">Networks</h1><p class="dim" style="margin:6px 0 14px">Strongest first.</p><div class="card" style="padding:4px 20px"><ul id="nets"><li>Waiting for the first scan</li></ul></div></section>
@@ -154,7 +154,7 @@ setInterval(()=>{fps=shown;shown=0},1000);
    for(let o=0;o+SIZE<=b.length;o+=SIZE)q.push({ms:v.getUint32(o,true),p:b.subarray(o+4,o+SIZE)});
    after=newest;const e=now-newest;offset=offset===null||Math.abs(e-offset)>3000?e:Math.min(offset+2,e)}
   else if(after>0&&++lost>8){after=0;q=[];offset=null}   // the board restarted, so its clock did too
- }catch(e){if(++lost>2){gone=true;toast('Lost the reactor. Trying again...',true);after=0;q=[];offset=null}await wait(500)}
+ }catch(e){if(++lost>2){gone=true;toast('Lost Difuse. Trying again...',true);after=0;q=[];offset=null}await wait(500)}
  await wait(120)}})();
 function play(now){requestAnimationFrame(play);if(offset===null||!q.length||now-drawn<28)return;
  const at=now-offset-lag;while(q.length>2&&q[1].ms<=at)q.shift();
@@ -181,7 +181,7 @@ $('panel').onclick=()=>send('p',0);
 const fill=i=>i.style.setProperty('--at',(i.value-i.min)/(i.max-i.min)*100+'%');
 let sentAt=0;function slide(id,c,label){const i=$(id);i.oninput=()=>{hold();fill(i);if(label)$(label).textContent=i.value+'%';if(c!='W'&&performance.now()-sentAt>150){sentAt=performance.now();send(c,i.value)}};i.onchange=()=>{hold();send(c,i.value)}}
 slide('bright','b','brightNow');slide('nb','W','nbNow');slide('hue','k');
-const COLORS=[['Reactor blue','#37a5f0',207],['Green','#3fd07c',145],['Gold','#ffc23d',42],['Red','#ff4d3d',5],['Violet','#a06bff',260],['White','#f4f1ea',-1]];
+const COLORS=[['Difuse blue','#37a5f0',207],['Green','#3fd07c',145],['Gold','#ffc23d',42],['Red','#ff4d3d',5],['Violet','#a06bff',260],['White','#f4f1ea',-1]];
 $('dots').innerHTML=COLORS.map(([n,x],i)=>`<button data-i="${i}" aria-label="${n}" aria-pressed="false"><i style="background:${x}"></i></button>`).join('');
 function color(h){hold();if(last){last.sat=h<0?0:100;if(h>=0)last.hue=h;show(last,true)}h<0?send('s',0):send('k',h)}
 $('dots').onclick=e=>{const b=e.target.closest('button');if(b)color(COLORS[b.dataset.i][2])};$('blue').onclick=()=>color(207);
@@ -249,7 +249,7 @@ function show(s,mine){last=s;const run=s.mode==2;
  write('nf',clock(s.nightFrom));write('nt',clock(s.nightTo));if(!placing){write('lat',s.lat);write('lon',s.lon)}}
 function details(s){
  if(open=='nets'&&s.nets.length)$('nets').replaceChildren(...[...s.nets].sort((a,b)=>b.rssi-a.rssi).map(n=>{const l=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=n.name||'Hidden network';b.textContent='Channel '+n.ch+', '+n.rssi+' dBm';b.className='dim small';l.append(a,b);return l}));
- if(open=='pi')$('pi').textContent=s.piKnown?`fivepi is ${s.piLoad}% busy at ${heat(s)}. The display spins faster and turns red as it works harder.`:'Nothing from fivepi yet. On the Pi, run ./pi/install.sh in the reactor folder once.';
+ if(open=='pi')$('pi').textContent=s.piKnown?`fivepi is ${s.piLoad}% busy at ${heat(s)}. The display spins faster and turns red as it works harder.`:'Nothing from fivepi yet. On the Pi, run ./pi/install.sh in the Difuse folder once.';
  if(open=='about')$('facts').innerHTML=[['Version',s.version+(s.proven?'':', on trial')],['Running from',s.slot],['Up for',s.up<120?s.up+' sec':s.up<7200?Math.round(s.up/60)+' min':s.up<172800?Math.round(s.up/3600)+' hours':Math.round(s.up/86400)+' days'],[s.panel==1?'Power':'Power if the panel were on',s.watts+' W'],['Frames a second',`Board ${s.fps}, page ${fps}`],['Night mode',s.nightNow?'Dimmed now':'Not dimmed now'],['WiFi signal',s.rssi+' dBm']].map(([a,b])=>`<li><span>${a}</span><span class="dim">${b}</span></li>`).join('')}
 let version='';
 async function status(){try{const s=await get('/status');if(s.mode===undefined)return;

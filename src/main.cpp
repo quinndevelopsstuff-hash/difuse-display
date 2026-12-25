@@ -1,4 +1,4 @@
-// Tiny reactor, version 0.8: a 16x16 desk light with eleven displays, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Difuse, version 0.9: a 16x16 desk light with eleven displays, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -23,15 +23,15 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.8";
+const char* VERSION_NAME = "0.9";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
 constexpr int BOARD_LED = 21;   // built-in color LED
-const char* HOSTNAME = "reactor";                       // http://reactor.local
+const char* HOSTNAME = "difuse";                        // http://difuse.local
 const char* TIME_ZONE = "CST6CDT,M3.2.0,M11.1.0";       // US Central, daylight saving included
 
-Reactor reactor;
+Difuse difuse;
 Panel panel;
 bool panelFound = false, panelOn = false;
 double testUntil = 0;           // the panel test runs until then
@@ -39,7 +39,7 @@ Preferences prefs;
 // Night mode, in minutes after midnight
 bool nightMode = false;
 int nightFrom = 22 * 60, nightTo = 7 * 60;
-// Where the reactor is, for sunrise and sunset. A rough guess until the page sets it.
+// Where Difuse is, for sunrise and sunset. A rough guess until the page sets it.
 std::atomic<float> latitude{40}, longitude{-90};
 std::atomic<bool> placeSent{false};
 SunTimes sun = {0, 0};
@@ -65,7 +65,7 @@ QueueHandle_t commands;
 
 // ---------- Apple Home ----------
 // HomeSpan runs in its own task. Changes from Home go through the same queue as the page's buttons.
-std::atomic<int> nowOn{1}, nowBright{70}, nowHue{207}, nowSat{100};  // what the reactor is really doing
+std::atomic<int> nowOn{1}, nowBright{70}, nowHue{207}, nowSat{100};  // what Difuse is really doing
 
 struct HomeLight : Service::LightBulb {
   SpanCharacteristic *power, *level, *hue, *sat;
@@ -110,9 +110,9 @@ void startHome() {
   homeSpan.setStatusCallback(onHomeStatus);
   homeSpan.setSketchVersion(VERSION_NAME);
   homeSpan.setPortNum(HOME_PORT);
-  homeSpan.setHostNameSuffix("");  // plain reactor.local
+  homeSpan.setHostNameSuffix("");  // plain difuse.local
   homeSpan.setWifiCredentials(WIFI_NAME, WIFI_PASSWORD);  // HomeSpan joins the WiFi, and rejoins if it drops
-  homeSpan.begin(Category::Lighting, "Tiny Reactor", HOSTNAME, "Tiny Reactor");
+  homeSpan.begin(Category::Lighting, "Difuse", HOSTNAME, "Difuse");
   new SpanAccessory();
   new Service::AccessoryInformation();
   new Characteristic::Identify();
@@ -163,31 +163,31 @@ void takeScan(int count) {
   int slotOf[SLOTS];
   for (int k = 0; k < picked; k++)
     for (int s = 0; s < SLOTS; s++)
-      if (reactor.nets[s].used && !memcmp(WiFi.BSSID(pick[k]), stations[s].id, 6)) { keep[s] = placed[k] = true; slotOf[k] = s; }
+      if (difuse.nets[s].used && !memcmp(WiFi.BSSID(pick[k]), stations[s].id, 6)) { keep[s] = placed[k] = true; slotOf[k] = s; }
   for (int k = 0; k < picked; k++) {
     if (placed[k]) continue;
     int s = 0;
     while (keep[s]) s++;
     keep[s] = true; slotOf[k] = s;
     memcpy(stations[s].id, WiFi.BSSID(pick[k]), 6);
-    reactor.nets[s] = Net();  // starts at the center and drifts out
+    difuse.nets[s] = Net();  // starts at the center and drifts out
     heard[s] = 0;
   }
-  for (int s = 0; s < SLOTS; s++) { reactor.nets[s].used = keep[s]; if (!keep[s]) memset(stations[s].id, 0, 6); }
+  for (int s = 0; s < SLOTS; s++) { difuse.nets[s].used = keep[s]; if (!keep[s]) memset(stations[s].id, 0, 6); }
   for (int k = 0; k < picked; k++) {
     int s = slotOf[k], i = pick[k];
     Station& n = stations[s];
     n.name = WiFi.SSID(i); n.rssi = WiFi.RSSI(i); n.channel = WiFi.channel(i);
     float strength = clamp01((n.rssi + 90) / 55.0f);
     float away = 6.6f - 3.9f * strength, turn = (s * 3 % SLOTS + 0.35f) / SLOTS * 2 * (float)M_PI;
-    reactor.nets[s].strength = strength;
+    difuse.nets[s].strength = strength;
     n.tx = 7.5f + away * sinf(turn); n.ty = 7.5f - away * cosf(turn);
   }
 }
 
 void updateNetworks(double t, float dt) {
   bool online = WiFi.status() == WL_CONNECTED;
-  bool showing = reactor.mode() == RUNNING && reactor.display() == WIFI_MAP;
+  bool showing = difuse.mode() == RUNNING && difuse.display() == WIFI_MAP;
   if (scanning) {
     int n = WiFi.scanComplete();
     if (n >= 0) { takeScan(n); WiFi.scanDelete(); }
@@ -200,9 +200,9 @@ void updateNetworks(double t, float dt) {
   setListening(online && showing && !scanning && !updating());
 
   uint32_t all = heardAll.exchange(0);
-  reactor.traffic = fmaxf(reactor.traffic * expf(-dt * 3), all ? clamp01(0.15f + 0.12f * log2f(all)) : 0);
+  difuse.traffic = fmaxf(difuse.traffic * expf(-dt * 3), all ? clamp01(0.15f + 0.12f * log2f(all)) : 0);
   for (int s = 0; s < SLOTS; s++) {
-    Net& n = reactor.nets[s];
+    Net& n = difuse.nets[s];
     uint32_t count = heard[s].exchange(0);
     n.energy = fmaxf(n.energy * expf(-dt * 3), count ? clamp01(0.25f + 0.15f * log2f(count)) : 0);
     if (n.used) { n.x += (stations[s].tx - n.x) * fminf(1, dt * 1.5f); n.y += (stations[s].ty - n.y) * fminf(1, dt * 1.5f); }
@@ -338,24 +338,24 @@ String quoted(const String& s) {
 bool proven = false;  // this version has run well enough to keep
 
 void shareStatus(bool timeKnown) {
-  String j = "{\"display\":" + String((int)reactor.display()) + ",\"mode\":" + String((int)reactor.mode());
-  j += ",\"cycling\":" + String(reactor.cycling ? "true" : "false") + ",\"bright\":" + String((int)lroundf(reactor.brightness * 100));
-  j += ",\"watts\":" + String((panelOn ? panel.amps + 0.2f : reactor.amps) * 5, 1) + ",\"time\":" + String(timeKnown ? "true" : "false");
-  j += ",\"hue\":" + String((int)reactor.hue) + ",\"sat\":" + String((int)reactor.saturation);
+  String j = "{\"display\":" + String((int)difuse.display()) + ",\"mode\":" + String((int)difuse.mode());
+  j += ",\"cycling\":" + String(difuse.cycling ? "true" : "false") + ",\"bright\":" + String((int)lroundf(difuse.brightness * 100));
+  j += ",\"watts\":" + String((panelOn ? panel.amps + 0.2f : difuse.amps) * 5, 1) + ",\"time\":" + String(timeKnown ? "true" : "false");
+  j += ",\"hue\":" + String((int)difuse.hue) + ",\"sat\":" + String((int)difuse.saturation);
   j += ",\"channel\":" + String(WiFi.channel()) + ",\"rssi\":" + String(WiFi.RSSI());
   j += ",\"version\":" + quoted(VERSION_NAME) + ",\"slot\":" + quoted(esp_ota_get_running_partition()->label);
   j += ",\"up\":" + String((int)seconds()) + ",\"proven\":" + String(proven ? "true" : "false");
   char cycle[150];
-  reactor.cycle.write(cycle, sizeof cycle);
-  j += ",\"cycle\":\"" + String(cycle) + "\",\"follow\":" + String(reactor.followColor ? "true" : "false");
-  j += ",\"timer\":" + String((int)ceilf(reactor.timerLeft(seconds()))) + ",\"timerShown\":" + String(reactor.showingTimer() ? 1 : 0);
+  difuse.cycle.write(cycle, sizeof cycle);
+  j += ",\"cycle\":\"" + String(cycle) + "\",\"follow\":" + String(difuse.followColor ? "true" : "false");
+  j += ",\"timer\":" + String((int)ceilf(difuse.timerLeft(seconds()))) + ",\"timerShown\":" + String(difuse.showingTimer() ? 1 : 0);
   j += ",\"night\":" + String(nightMode ? 1 : 0);
-  j += ",\"nightNow\":" + String(reactor.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
-  j += ",\"nightBright\":" + String((int)lroundf(reactor.nightBrightness * 100));
-  j += ",\"piKnown\":" + String(reactor.piKnown ? "true" : "false") + ",\"piLoad\":" + String(piLoad.load()) + ",\"piTemp\":" + String(piTemp.load());
-  if (reactor.skyKnown) {
+  j += ",\"nightNow\":" + String(difuse.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
+  j += ",\"nightBright\":" + String((int)lroundf(difuse.nightBrightness * 100));
+  j += ",\"piKnown\":" + String(difuse.piKnown ? "true" : "false") + ",\"piLoad\":" + String(piLoad.load()) + ",\"piTemp\":" + String(piTemp.load());
+  if (difuse.skyKnown) {
     double utc = time(nullptr);
-    j += ",\"rise\":" + String((long)sun.rise) + ",\"set\":" + String((long)sun.set) + ",\"moon\":" + String(reactor.moon, 1);
+    j += ",\"rise\":" + String((long)sun.rise) + ",\"set\":" + String((long)sun.set) + ",\"moon\":" + String(difuse.moon, 1);
     j += ",\"full\":" + String((long)nextPhase(utc, 180)) + ",\"new\":" + String((long)nextPhase(utc, 0));
   }
   j += ",\"lat\":" + String(latitude.load(), 2) + ",\"lon\":" + String(longitude.load(), 2);
@@ -366,7 +366,7 @@ void shareStatus(bool timeKnown) {
   j += ",\"nets\":[";
   bool first = true;
   for (int s = 0; s < SLOTS; s++) {
-    if (!reactor.nets[s].used) continue;
+    if (!difuse.nets[s].used) continue;
     if (!first) j += ",";
     first = false;
     j += "{\"name\":" + quoted(stations[s].name) + ",\"rssi\":" + String(stations[s].rssi) + ",\"ch\":" + String(stations[s].channel) + "}";
@@ -394,21 +394,21 @@ void setup() {
   Serial.begin(115200);
   lock = xSemaphoreCreateMutex();
   commands = xQueueCreate(16, sizeof(Command));
-  prefs.begin("reactor");
+  prefs.begin("reactor");  // the old name. Changing it would lose the saved settings.
   nowBright = prefs.getInt("bright", 70);
   nowHue = prefs.getInt("hue", 207);
   nowSat = prefs.getInt("sat", 100);
-  reactor.brightness = nowBright / 100.0f;
-  reactor.hue = nowHue;
-  reactor.saturation = nowSat;
+  difuse.brightness = nowBright / 100.0f;
+  difuse.hue = nowHue;
+  difuse.saturation = nowSat;
   latitude = prefs.getFloat("lat", latitude);
   longitude = prefs.getFloat("lon", longitude);
   nightMode = prefs.getInt("night", 0);
   nightFrom = prefs.getInt("nightFrom", nightFrom);
   nightTo = prefs.getInt("nightTo", nightTo);
-  reactor.nightBrightness = prefs.getInt("nightBright", 20) / 100.0f;
-  reactor.followColor = prefs.getInt("follow", 0);
-  reactor.cycle.read(prefs.getString("cycle", "").c_str());  // keeps the usual cycle if nothing is saved
+  difuse.nightBrightness = prefs.getInt("nightBright", 20) / 100.0f;
+  difuse.followColor = prefs.getInt("follow", 0);
+  difuse.cycle.read(prefs.getString("cycle", "").c_str());  // keeps the usual cycle if nothing is saved
 
   WiFi.onEvent(onWifi);
   // Black pictures go out from the start, even with the panel switched off. That keeps stray signals from lighting
@@ -422,7 +422,7 @@ void setup() {
   WiFi.setSleep(false);  // smoother page
   configTzTime(TIME_ZONE, "pool.ntp.org", "time.nist.gov");
   startServer();
-  reactor.wake(seconds());
+  difuse.wake(seconds());
   homeSpan.autoPoll();
 }
 
@@ -434,37 +434,37 @@ void loop() {
 
   Command c;
   while (xQueueReceive(commands, &c, 0) == pdTRUE) {
-    if (c.what == 'd' && c.value >= 0 && c.value < DISPLAYS) { reactor.cycling = false; reactor.wake(t); reactor.pick((Display)c.value, t); }
-    if (c.what == 'a') { reactor.cycling = true; reactor.wake(t); reactor.pick(reactor.display(), t); }
-    if (c.what == 'p') reactor.toggle(t);
-    if (c.what == 'b') { reactor.brightness = constrain(c.value, 5, 100) / 100.0f; saveAt = t + 2; }
-    if (c.what == 'o') { if (c.value) reactor.wake(t); else reactor.sleep(t); }
-    if (c.what == 'h' || c.what == 'k') { reactor.hue = constrain(c.value, 0, 360); saveAt = t + 2; }
-    if (c.what == 's') { reactor.saturation = constrain(c.value, 0, 100); saveAt = t + 2; }
+    if (c.what == 'd' && c.value >= 0 && c.value < DISPLAYS) { difuse.cycling = false; difuse.wake(t); difuse.pick((Display)c.value, t); }
+    if (c.what == 'a') { difuse.cycling = true; difuse.wake(t); difuse.pick(difuse.display(), t); }
+    if (c.what == 'p') difuse.toggle(t);
+    if (c.what == 'b') { difuse.brightness = constrain(c.value, 5, 100) / 100.0f; saveAt = t + 2; }
+    if (c.what == 'o') { if (c.value) difuse.wake(t); else difuse.sleep(t); }
+    if (c.what == 'h' || c.what == 'k') { difuse.hue = constrain(c.value, 0, 360); saveAt = t + 2; }
+    if (c.what == 's') { difuse.saturation = constrain(c.value, 0, 100); saveAt = t + 2; }
     if (c.what == 'P') { panelOn = c.value; prefs.putInt("panelOn", panelOn); }
-    if (c.what == 'S') { if (c.value > 0) reactor.startTimer(constrain(c.value, 1, 180) * 60, t); else reactor.stopTimer(t); }
+    if (c.what == 'S') { if (c.value > 0) difuse.startTimer(constrain(c.value, 1, 180) * 60, t); else difuse.stopTimer(t); }
     if (c.what == 'N') { nightMode = c.value; prefs.putInt("night", nightMode); }
     if (c.what == 'U') { nightFrom = constrain(c.value, 0, 1439); prefs.putInt("nightFrom", nightFrom); }
     if (c.what == 'V') { nightTo = constrain(c.value, 0, 1439); prefs.putInt("nightTo", nightTo); }
-    if (c.what == 'W') { int v = constrain(c.value, 10, 60); reactor.nightBrightness = v / 100.0f; prefs.putInt("nightBright", v); }
-    if (c.what == 'F') { reactor.followColor = c.value; prefs.putInt("follow", reactor.followColor); }
+    if (c.what == 'W') { int v = constrain(c.value, 10, 60); difuse.nightBrightness = v / 100.0f; prefs.putInt("nightBright", v); }
+    if (c.what == 'F') { difuse.followColor = c.value; prefs.putInt("follow", difuse.followColor); }
     if (c.what == 'T') testUntil = c.value ? t + 600 : 0;
     if (c.what == 'L') { panel.layout = Layout::unpack(c.value); prefs.putInt("layout", panel.layout.pack()); }
-    if (c.what == 'k') reactor.saturation = 100;  // the page's slider picks a full color
+    if (c.what == 'k') difuse.saturation = 100;  // the page's slider picks a full color
   }
   xSemaphoreTake(lock, portMAX_DELAY);
   bool changed = cycleSent;
-  if (changed) { reactor.cycle = newCycle; cycleSent = false; }
+  if (changed) { difuse.cycle = newCycle; cycleSent = false; }
   xSemaphoreGive(lock);
   if (changed) {
     char text[150];
-    reactor.cycle.write(text, sizeof text);
+    difuse.cycle.write(text, sizeof text);
     prefs.putString("cycle", text);
   }
-  nowOn = reactor.mode() == BOOTING || reactor.mode() == RUNNING;
-  nowBright = lroundf(reactor.brightness * 100);
-  nowHue = reactor.hue;
-  nowSat = reactor.saturation;
+  nowOn = difuse.mode() == BOOTING || difuse.mode() == RUNNING;
+  nowBright = lroundf(difuse.brightness * 100);
+  nowHue = difuse.hue;
+  nowSat = difuse.saturation;
   if (saveAt && t > saveAt) {
     prefs.putInt("bright", nowBright); prefs.putInt("hue", nowHue); prefs.putInt("sat", nowSat);
     saveAt = 0;
@@ -487,45 +487,45 @@ void loop() {
   static double lastSky = -100;
   bool moved = placeSent.exchange(false);
   if (moved) { prefs.putFloat("lat", latitude); prefs.putFloat("lon", longitude); }
-  if (timeKnown && (moved || !reactor.skyKnown || t - lastSky > 10)) {
+  if (timeKnown && (moved || !difuse.skyKnown || t - lastSky > 10)) {
     lastSky = t;
     double utc = now.tv_sec, day = 86400;
     sun = sunTimes(utc, latitude, longitude);
     if (utc < sun.rise) {
       double before = sunTimes(utc - day, latitude, longitude).set;
-      reactor.sunAt = 1 + (utc - before) / (sun.rise - before);
+      difuse.sunAt = 1 + (utc - before) / (sun.rise - before);
     } else if (utc > sun.set) {
       double after = sunTimes(utc + day, latitude, longitude).rise;
-      reactor.sunAt = 1 + (utc - sun.set) / (after - sun.set);
+      difuse.sunAt = 1 + (utc - sun.set) / (after - sun.set);
       sun = sunTimes(utc + day, latitude, longitude);  // the page shows what's next
-    } else reactor.sunAt = (utc - sun.rise) / (sun.set - sun.rise);
-    reactor.sunAt = constrain(reactor.sunAt, 0.0f, 1.999f);
-    reactor.moon = moonPhase(utc);
-    reactor.south = latitude < 0;
-    reactor.skyKnown = true;
+    } else difuse.sunAt = (utc - sun.rise) / (sun.set - sun.rise);
+    difuse.sunAt = constrain(difuse.sunAt, 0.0f, 1.999f);
+    difuse.moon = moonPhase(utc);
+    difuse.south = latitude < 0;
+    difuse.skyKnown = true;
   }
 
   float hour = -1, minute = -1;
-  reactor.night = false;
+  difuse.night = false;
   if (timeKnown) {
     tm local;
     localtime_r(&now.tv_sec, &local);
     minute = (local.tm_min + (local.tm_sec + now.tv_usec / 1e6f) / 60) / 60;
     hour = (local.tm_hour % 12 + minute) / 12;
     int at = local.tm_hour * 60 + local.tm_min;
-    reactor.night = nightMode && (nightFrom <= nightTo ? at >= nightFrom && at < nightTo : at >= nightFrom || at < nightTo);
+    difuse.night = nightMode && (nightFrom <= nightTo ? at >= nightFrom && at < nightTo : at >= nightFrom || at < nightTo);
   }
   uint32_t heardPi = piHeard;
-  reactor.piKnown = heardPi && millis() - heardPi < 20000;
-  reactor.piLoad = piLoad / 100.0f;
-  reactor.piTemp = piTemp;
-  reactor.render(t, hour, minute);
+  difuse.piKnown = heardPi && millis() - heardPi < 20000;
+  difuse.piLoad = piLoad / 100.0f;
+  difuse.piTemp = piTemp;
+  difuse.render(t, hour, minute);
 
   xSemaphoreTake(lock, portMAX_DELAY);
   Frame& f = frames[made % KEPT];
   f.ms = (uint32_t)(t * 1000) + 1;
   static uint8_t picture[PIXELS * 3];
-  if (t < testUntil) drawTest(picture); else memcpy(picture, reactor.out, sizeof picture);
+  if (t < testUntil) drawTest(picture); else memcpy(picture, difuse.out, sizeof picture);
   memcpy(f.pixels, picture, sizeof f.pixels);
   made++;
   xSemaphoreGive(lock);

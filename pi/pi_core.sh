@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tells the reactor how busy and how warm this Raspberry Pi is, every 2 seconds.
+# Tells Difuse how busy and how warm this Raspberry Pi is, every 2 seconds.
 cd "$(dirname "$0")/.." || exit 1
 cpu() { awk '/^cpu /{idle=$5+$6; for(i=2;i<=9;i++) all+=$i; print idle, all}' /proc/stat; }
 read -r idle all < <(cpu)

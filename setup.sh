@@ -14,6 +14,6 @@ if ! grep -qs '^password = ' ota.ini; then
   sed -i '/OTA_HASH/d' src/secrets.h
   printf '#define OTA_HASH "0x%s"\n' "$(printf %s "$password" | sha256sum | cut -d' ' -f1)" >> src/secrets.h
 fi
-grep -q '^address = ' ota.ini || echo 'address = reactor.local' >> ota.ini
+grep -q '^address = ' ota.ini || echo 'address = difuse.local' >> ota.ini
 chmod 600 src/secrets.h ota.ini
 echo "Ready. The first time, plug the board in with USB and run: pio run -t upload"

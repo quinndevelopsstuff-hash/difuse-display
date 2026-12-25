@@ -65,12 +65,12 @@ inline float blob(float x, float y, float cx, float cy, float w) {
   return d > 9 ? 0 : expf(-d);
 }
 
-class Reactor {
+class Difuse {
  public:
   Net nets[SLOTS];
   float traffic = 0;        // all WiFi traffic heard, 0 to 1
   float brightness = 0.7f;  // slider, 0 to 1
-  float hue = 207, saturation = 100;  // the color, as Apple Home counts it; 207 is reactor blue
+  float hue = 207, saturation = 100;  // the color, as Apple Home counts it; 207 is Difuse blue
   // Night mode: while night is true, brightness eases down to nightBrightness
   bool night = false;
   float nightBrightness = 0.2f;
@@ -86,7 +86,7 @@ class Reactor {
   float amps = 0;           // estimate for the LEDs
   uint8_t out[PIXELS * 3];  // red, green, blue, row by row from the top left
 
-  Reactor() {
+  Difuse() {
     memset(out, 0, sizeof out);
     for (int i = 0; i < PIXELS; i++) {
       float a = i % N - 7.5f, b = i / N - 7.5f;
@@ -186,7 +186,7 @@ class Reactor {
     level.core = level.outer = 1;
   }
 
-  // Everything is drawn in reactor blue. This swaps the blue part for the chosen color and leaves the white part white.
+  // Everything is drawn in Difuse blue. This swaps the blue part for the chosen color and leaves the white part white.
   void pickColor() {
     for (int c = 0; c < 3; c++) {
       float full = clamp01(fabsf(fmodf(hue / 60 + (c == 0 ? 0 : c == 1 ? 4 : 2), 6) - 3) - 1);
@@ -382,7 +382,7 @@ class Reactor {
     }
   }
 
-  // The Pi's reactor: spins faster with load, and goes from blue to red as it heats up
+  // The Pi's core: spins faster with load, and goes from blue to red as it heats up
   float spin = 0, load = 0, warm = 0;
 
   void drawPi(double t, float dt, float f) {

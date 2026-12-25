@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Tiny Reactor",
-  "short_name": "Reactor",
+  "name": "Difuse",
+  "short_name": "Difuse",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
