@@ -1,0 +1,13 @@
+{
+  "id": "/",
+  "name": "Tiny Reactor",
+  "short_name": "Reactor",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0c0c12",
+  "theme_color": "#0c0c12",
+  "icons": [
+    { "src": "/icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

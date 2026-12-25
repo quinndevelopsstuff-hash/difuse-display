@@ -1,4 +1,4 @@
-// Tiny reactor, version 0.7: a 16x16 desk light with eleven displays, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Tiny reactor, version 0.8: a 16x16 desk light with eleven displays, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -14,6 +14,7 @@
 #include <time.h>
 
 #include "displays.h"
+#include "files.h"
 #include "page.h"
 #include "panel.h"
 #include "sky.h"
@@ -22,7 +23,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.7";
+const char* VERSION_NAME = "0.8";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -214,6 +215,15 @@ esp_err_t sendPage(httpd_req_t* r) {
   httpd_resp_set_hdr(r, "Cache-Control", "no-store");
   return httpd_resp_send(r, PAGE, HTTPD_RESP_USE_STRLEN);
 }
+// The home screen icon, its manifest and the font. They rarely change, so phones may keep them for a day.
+esp_err_t sendFile(httpd_req_t* r, const char* type, const uint8_t* data, size_t size) {
+  httpd_resp_set_type(r, type);
+  httpd_resp_set_hdr(r, "Cache-Control", "max-age=86400");
+  return httpd_resp_send(r, (const char*)data, size);
+}
+esp_err_t sendIcon(httpd_req_t* r) { return sendFile(r, "image/png", ICON, sizeof ICON); }
+esp_err_t sendFont(httpd_req_t* r) { return sendFile(r, "font/woff2", FONT, sizeof FONT); }
+esp_err_t sendManifest(httpd_req_t* r) { return sendFile(r, "application/manifest+json", MANIFEST, sizeof MANIFEST); }
 esp_err_t sendFrames(httpd_req_t* r) {  // GET /frames?after=MS sends every kept frame newer than that
   char query[40], v[16];
   uint32_t after = 0;
@@ -271,8 +281,9 @@ esp_err_t takePlace(httpd_req_t* r) {  // POST /place?lat=40&lon=-90
   if (httpd_req_get_url_query_str(r, query, sizeof query) != ESP_OK || httpd_query_key_value(query, "lat", lat, sizeof lat) != ESP_OK ||
       httpd_query_key_value(query, "lon", lon, sizeof lon) != ESP_OK)
     return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Missing lat or lon");
-  float a = atof(lat), o = atof(lon);
-  if (!(a >= -65 && a <= 65 && o >= -180 && o <= 180)) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Out of range");
+  char *latEnd, *lonEnd;
+  float a = strtof(lat, &latEnd), o = strtof(lon, &lonEnd);
+  if (latEnd == lat || *latEnd || lonEnd == lon || *lonEnd || !(a >= -65 && a <= 65 && o >= -180 && o <= 180)) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Not a place");
   latitude = a;
   longitude = o;
   placeSent = true;
@@ -292,7 +303,7 @@ esp_err_t takeCycle(httpd_req_t* r) {  // POST /cycle?v=0.1.60-1.0.15
 void startServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.stack_size = 8192;
-  config.max_uri_handlers = 12;
+  config.max_uri_handlers = 16;
   config.lru_purge_enable = true;  // drop the oldest visitor instead of refusing a new one
   config.open_fn = onOpen;
   httpd_handle_t server = nullptr;
@@ -303,6 +314,9 @@ void startServer() {
     httpd_register_uri_handler(server, &u);
   };
   route("/", HTTP_GET, sendPage);
+  route("/icon.png", HTTP_GET, sendIcon);
+  route("/font.woff2", HTTP_GET, sendFont);
+  route("/manifest.json", HTTP_GET, sendManifest);
   route("/frames", HTTP_GET, sendFrames);
   route("/status", HTTP_GET, sendStatus);
   route("/do", HTTP_POST, takeCommand);

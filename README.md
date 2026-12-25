@@ -10,6 +10,10 @@ A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on
 
 This pulls the newest code, builds it, sends it over WiFi, and waits until the reactor says the new version works. If a new version crashes before it has run for 20 seconds and joined WiFi, the board is meant to go back to the last good one.
 
+## Put it on your phone
+
+Open `http://reactor.local` in Safari, tap Share, then Add to Home Screen. It opens full screen with its own icon. It talks straight to the reactor, so it only works on your home WiFi.
+
 ## Pi core
 
 This display spins faster and turns from blue to red as a Raspberry Pi works harder. On the Pi, run this once:
@@ -42,7 +46,8 @@ Power it from a USB-C charger, not a computer's USB port. The code limits the li
 ## What's here
 
 - `src/displays.h` draws every display. `panel.h` drives the LEDs, `page.h` is the web page, and `main.cpp` ties it together.
+- `web/` has the page's icon, font (Outfit, under the SIL Open Font License) and manifest. Run `web/pack.py` after changing one.
 - `case/` has the 3D-printed case: shell, back (lid) and stand. Print the stand at 100% infill.
 - `sim/build.sh` runs the same code on a computer, without a board.
 
-The sun and moon displays need a rough location, which you set on the web page. It is saved on the board, not in this repo.
+The sun and moon displays need a rough location, which you set on the web page under Settings, Location. It is saved on the board, not in this repo.
