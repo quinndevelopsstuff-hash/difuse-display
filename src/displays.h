@@ -9,21 +9,21 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, DISPLAYS };
 enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
 
 // What the cycle shows: every display once, in order, each on or off and with its own time.
 struct Cycle {
   struct Step { uint8_t display; bool on; uint16_t seconds; } steps[DISPLAYS] = {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
-    {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}};
+    {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
     size_t at = 0;
     for (auto& s : steps) at += snprintf(out + at, at < size ? size - at : 0, "%s%d.%d.%d", at ? "-" : "", s.display, s.on, s.seconds);
   }
-  // Displays that the text leaves out, such as ones added by an update, go at the end, switched on.
+  // Displays that the text leaves out, such as ones added by an update, go at the end, on or off as listed above.
   bool read(const char* text) {
     Cycle fresh, c;
     bool seen[DISPLAYS] = {};
@@ -81,6 +81,8 @@ class Difuse {
   bool skyKnown = false, south = false;
   float sunAt = 0, moon = 0;          // moon phase in degrees: 0 new, 180 full
   bool followColor = false;           // lava, rain, fire and ripples use the chosen color instead of their own
+  uint8_t drawing[PIXELS * 3] = {};   // what someone drew on the page, row by row from the top left
+  bool drawn = false;                 // false while it is all black
   Cycle cycle;
   bool cycling = true;
   float amps = 0;           // estimate for the LEDs
@@ -125,7 +127,7 @@ class Difuse {
 
     if (mode_ == RUNNING && cycling && !timing) {
       const Cycle::Step& now = cycle.steps[cycle.find(current)];
-      if (!now.on || t - shownAt > now.seconds || (current == PI_CORE && !piKnown)) next(t);
+      if (!now.on || t - shownAt > now.seconds || (current == PI_CORE && !piKnown) || (current == DRAWING && !drawn)) next(t);
     }
     if (mode_ == BOOTING || mode_ == RUNNING)
       for (int d = 0; d < DISPLAYS; d++) {
@@ -148,6 +150,7 @@ class Difuse {
       if (fade[PI_CORE] > 0) drawPi(t, dt, fade[PI_CORE] * clamp01(level.core));
       if (fade[SUN] > 0) drawSun(t, fade[SUN] * clamp01(level.core));
       if (fade[MOON] > 0) drawMoon(t, fade[MOON] * clamp01(level.core));
+      if (fade[DRAWING] > 0) drawDrawing(fade[DRAWING] * clamp01(level.core));
       if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));
     }
     finish();
@@ -455,6 +458,10 @@ class Difuse {
       star *= 1 - disc;
       addPlain(i, f * (v + halo + star), f * (v * 0.86f + halo * 0.9f + star), f * (v * 0.62f + halo + star * 1.2f + disc * 0.012f + 0.008f));
     }
+  }
+
+  void drawDrawing(float f) {
+    for (int i = 0; i < PIXELS; i++) addPlain(i, f * drawing[i * 3] / 255, f * drawing[i * 3 + 1] / 255, f * drawing[i * 3 + 2] / 255);
   }
 
   void drawWaiting(double t, float f) {  // until the time is known

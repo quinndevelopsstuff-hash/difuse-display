@@ -1,4 +1,4 @@
-// Difuse, version 0.9: a 16x16 desk light with eleven displays, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Difuse, version 0.10: a 16x16 desk light with twelve displays, one you can draw on, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -23,7 +23,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.9";
+const char* VERSION_NAME = "0.10";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -48,6 +48,8 @@ std::atomic<int> piLoad{0}, piTemp{0};
 std::atomic<uint32_t> piHeard{0};
 Cycle newCycle;                 // sent by the page, picked up by loop()
 bool cycleSent = false;
+uint8_t newDrawing[PIXELS * 3] = {};  // the newest drawing, also from the page
+bool drawingSent = false;
 SemaphoreHandle_t lock;         // guards what the web server reads
 // The last 2 seconds of frames, so the page can fetch several at once and play them smoothly
 struct Frame { uint32_t ms; uint8_t pixels[PIXELS * 3]; };
@@ -300,6 +302,29 @@ esp_err_t takeCycle(httpd_req_t* r) {  // POST /cycle?v=0.1.60-1.0.15
   xSemaphoreGive(lock);
   return httpd_resp_send(r, "ok", 2);
 }
+esp_err_t takeDrawing(httpd_req_t* r) {  // POST /draw with 768 bytes: red, green, blue for each LED, row by row
+  uint8_t picture[sizeof newDrawing];
+  if (r->content_len != sizeof picture) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "A drawing is 768 bytes");
+  for (size_t got = 0; got < sizeof picture;) {
+    int n = httpd_req_recv(r, (char*)picture + got, sizeof picture - got);
+    if (n <= 0) return ESP_FAIL;  // the phone went away
+    got += n;
+  }
+  xSemaphoreTake(lock, portMAX_DELAY);
+  memcpy(newDrawing, picture, sizeof picture);
+  drawingSent = true;
+  xSemaphoreGive(lock);
+  return httpd_resp_send(r, "ok", 2);
+}
+esp_err_t sendDrawing(httpd_req_t* r) {
+  uint8_t picture[sizeof newDrawing];
+  xSemaphoreTake(lock, portMAX_DELAY);
+  memcpy(picture, newDrawing, sizeof picture);
+  xSemaphoreGive(lock);
+  httpd_resp_set_type(r, "application/octet-stream");
+  httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+  return httpd_resp_send(r, (const char*)picture, sizeof picture);
+}
 void startServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.stack_size = 8192;
@@ -321,6 +346,8 @@ void startServer() {
   route("/status", HTTP_GET, sendStatus);
   route("/do", HTTP_POST, takeCommand);
   route("/cycle", HTTP_POST, takeCycle);
+  route("/draw", HTTP_GET, sendDrawing);
+  route("/draw", HTTP_POST, takeDrawing);
   route("/pi", HTTP_POST, takePi);
   route("/place", HTTP_POST, takePlace);
 }
@@ -390,6 +417,12 @@ void onWifi(WiFiEvent_t event, WiFiEventInfo_t info) {
   }
 }
 
+void useDrawing() {
+  memcpy(difuse.drawing, newDrawing, sizeof newDrawing);
+  difuse.drawn = false;
+  for (uint8_t v : newDrawing) if (v) difuse.drawn = true;
+}
+
 void setup() {
   Serial.begin(115200);
   lock = xSemaphoreCreateMutex();
@@ -410,6 +443,8 @@ void setup() {
   difuse.followColor = prefs.getInt("follow", 0);
   difuse.cycle.read(prefs.getString("cycle", "").c_str());  // keeps the usual cycle if nothing is saved
 
+  if (prefs.getBytes("drawing", newDrawing, sizeof newDrawing) == sizeof newDrawing) useDrawing();
+
   WiFi.onEvent(onWifi);
   // Black pictures go out from the start, even with the panel switched off. That keeps stray signals from lighting
   // it, and it means a driver problem shows up while an update is still on trial.
@@ -427,7 +462,7 @@ void setup() {
 }
 
 void loop() {
-  static double last = seconds(), lastStatus = 0, saveAt = 0;
+  static double last = seconds(), lastStatus = 0, saveAt = 0, saveDrawingAt = 0;
   double t = seconds();
   float dt = fminf(0.1f, (float)(t - last));
   last = t;
@@ -455,12 +490,21 @@ void loop() {
   xSemaphoreTake(lock, portMAX_DELAY);
   bool changed = cycleSent;
   if (changed) { difuse.cycle = newCycle; cycleSent = false; }
+  bool drew = drawingSent;
+  if (drew) { useDrawing(); drawingSent = false; }
   xSemaphoreGive(lock);
   if (changed) {
     char text[150];
     difuse.cycle.write(text, sizeof text);
     prefs.putString("cycle", text);
   }
+  if (drew) {  // drawing puts the drawing on the panel, whatever was there
+    saveDrawingAt = t + 3;
+    difuse.cycling = false;
+    difuse.wake(t);
+    if (difuse.display() != DRAWING || difuse.showingTimer()) difuse.pick(DRAWING, t);
+  }
+  if (saveDrawingAt && t > saveDrawingAt) { prefs.putBytes("drawing", difuse.drawing, sizeof difuse.drawing); saveDrawingAt = 0; }
   nowOn = difuse.mode() == BOOTING || difuse.mode() == RUNNING;
   nowBright = lroundf(difuse.brightness * 100);
   nowHue = difuse.hue;
