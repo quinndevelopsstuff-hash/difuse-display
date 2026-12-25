@@ -20,14 +20,14 @@ h1{font-size:30px;line-height:1.1;margin:0}#say{color:var(--dim);margin:4px 0 16
 label{display:flex;gap:12px;align-items:center;min-height:48px}input{accent-color:var(--ice)}input[type=range]{flex:1}#hue{height:12px;border-radius:6px;appearance:none;-webkit-appearance:none;background:linear-gradient(90deg,red,#ff0,#0f0,#0ff,#00f,#f0f,red)}#hue::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid #0b0b0c}#blue{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border:0;border-radius:8px;background:#222528;color:var(--ink)}input[type=checkbox]{width:22px;height:22px}
 h2{font-size:18px;margin:18px 0 4px}ul{list-style:none;margin:0;padding:0}
 li{display:flex;gap:12px;justify-content:space-between;padding:8px 0;border-top:1px solid #26292c}li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}li span:last-child{color:var(--dim);flex:none}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row select,.row button,input[type=time]{font:inherit;min-height:46px;border:0;border-radius:8px;padding:0 14px;background:#222528;color:var(--ink)}#focus{background:var(--ice);color:#04202e;min-width:96px}#left{font-size:22px;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row label{min-height:0}.row select,.row button,input[type=time],input[type=text]{font:inherit;min-height:46px;border:0;border-radius:8px;padding:0 14px;background:#222528;color:var(--ink)}#focus{background:var(--ice);color:#04202e;min-width:96px}#left{font-size:22px;font-variant-numeric:tabular-nums}
 #steps li{align-items:center;gap:8px;padding:4px 0}#steps label{flex:1;min-height:44px}#steps select{font:inherit;height:44px;border:0;border-radius:8px;padding:0 8px;background:#222528;color:var(--ink)}#steps button{width:44px;height:44px;border:0;border-radius:8px;background:#222528;color:var(--ink);font-size:18px}#steps button:disabled{opacity:.3}
 #setup p{margin:4px 0}ol{margin:0;padding-left:20px}ol li{display:list-item;border:0;padding:6px 0}#setup button{font:inherit;min-height:44px;margin-left:8px;padding:0 14px;border:0;border-radius:8px;background:var(--ice);color:#04202e}
 #facts{color:var(--dim);font-size:14px;margin-top:18px}
 </style></head><body>
 <div class="room"><div id="glow"></div><button id="panel" aria-label="Sleep or wake"><canvas id="c" width="480" height="480"></canvas></button></div>
 <main><h1>Tiny reactor</h1><p id="say">Connecting to the board...</p>
-<div class="pick" id="pick"><button data-c="a" data-v="0">Cycle</button><button data-c="d" data-v="0">Clock</button><button data-c="d" data-v="1">WiFi</button><button data-c="d" data-v="2">Orb</button><button data-c="d" data-v="3">Lava lamp</button><button data-c="d" data-v="4">Matrix rain</button><button data-c="d" data-v="5">Fireplace</button><button data-c="d" data-v="6">Ripples</button><button data-c="d" data-v="7">Heartbeat</button><button data-c="d" data-v="8">Pi core</button></div>
+<div class="pick" id="pick"><button data-c="a" data-v="0">Cycle</button><button data-c="d" data-v="0">Clock</button><button data-c="d" data-v="1">WiFi</button><button data-c="d" data-v="2">Orb</button><button data-c="d" data-v="3">Lava lamp</button><button data-c="d" data-v="4">Matrix rain</button><button data-c="d" data-v="5">Fireplace</button><button data-c="d" data-v="6">Ripples</button><button data-c="d" data-v="7">Heartbeat</button><button data-c="d" data-v="8">Pi core</button><button data-c="d" data-v="9">Sun path</button><button data-c="d" data-v="10">Moon</button></div>
 <label>Brightness<input id="bright" type="range" min="5" max="100" value="70"></label>
 <label>Color<input id="hue" type="range" min="0" max="360" value="207"><button id="blue">Reactor blue</button></label>
 <label><input id="bare" type="checkbox">Show the bare LEDs</label>
@@ -40,6 +40,8 @@ li{display:flex;gap:12px;justify-content:space-between;padding:8px 0;border-top:
 <h2>Cycle settings</h2>
 <ul id="steps"></ul>
 <label><input id="follow" type="checkbox">Lava, rain, fire and ripples use my color</label>
+<h2>Location</h2>
+<div class="row"><label for="lat">Latitude</label><input id="lat" type="text" inputmode="text" size="6"><label for="lon">Longitude</label><input id="lon" type="text" inputmode="text" size="7"><button id="place">Save</button><span id="placed"></span></div>
 <h2>LED panel</h2>
 <label><input id="lit" type="checkbox">Panel on</label>
 <label><input id="test" type="checkbox">Panel test</label>
@@ -86,9 +88,9 @@ function play(now){requestAnimationFrame(play);if(offset===null||!q.length||now-
  const k=b.ms>a.ms?Math.min(1,(at-a.ms)/(b.ms-a.ms)):0;for(let i=0;i<768;i++)mix[i]=a.p[i]+(b.p[i]-a.p[i])*k;
  draw(mix);drawn=now;shown++}
 requestAnimationFrame(play);
-const about=['Clock. The bright spot points to the hour, and the outer ring fills with the minutes.','WiFi. You are the center. Closer means stronger.','Orb. It wanders and pulses.','Lava lamp.','Matrix rain.','Fireplace.','Ripples.','Heartbeat.','Pi core.'];
-const NAMES=['Clock','WiFi','Orb','Lava lamp','Matrix rain','Fireplace','Ripples','Heartbeat','Pi core'],TIMES=[10,15,30,60,120,300,600];
-let cycle='',steps=[],timing=false;
+const about=['Clock. The bright spot points to the hour, and the outer ring fills with the minutes.','WiFi. You are the center. Closer means stronger.','Orb. It wanders and pulses.','Lava lamp.','Matrix rain.','Fireplace.','Ripples.','Heartbeat.','Pi core.','Sun path.','Moon.'];
+const NAMES=['Clock','WiFi','Orb','Lava lamp','Matrix rain','Fireplace','Ripples','Heartbeat','Pi core','Sun path','Moon'],TIMES=[10,15,30,60,120,300,600];
+let cycle='',steps=[],timing=false,placing=false;
 const two=n=>String(n).padStart(2,'0'),clock=m=>two(m/60|0)+':'+two(m%60),mins=v=>{const[h,m]=v.split(':');return h*60+ +m};
 const secs=n=>n<60?n+' sec':n/60+' min';
 function drawSteps(){$('steps').innerHTML=steps.map((s,i)=>{const t=TIMES.includes(s[2])?TIMES:[...TIMES,s[2]].sort((a,b)=>a-b),n=NAMES[s[0]];
@@ -97,17 +99,25 @@ function saveSteps(){sliding=performance.now();cycle=steps.map(s=>s.join('.')).j
 $('steps').onchange=e=>{const s=steps[e.target.closest('li').dataset.i];if(e.target.type=='checkbox'){if(!e.target.checked&&steps.filter(s=>s[1]).length<2){e.target.checked=true;$('say').textContent='Keep at least one display in the cycle.';return}s[1]=+e.target.checked}else s[2]=+e.target.value;saveSteps()};
 $('steps').onclick=e=>{const m=+e.target.dataset.m;if(!m)return;const i=+e.target.closest('li').dataset.i;[steps[i],steps[i+m]]=[steps[i+m],steps[i]];saveSteps()};
 let layout={turns:0,mirror:0,zigzag:1,red:0};
+const at=s=>new Date(s*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),span=s=>{const m=Math.max(0,Math.round(s/60));return m<60?m+' min':(m/60|0)+' h '+m%60+' min'};
+const days=s=>{const d=(s-Date.now()/1000)/86400;return d<.75?'today':d<1.5?'tomorrow':'in '+Math.round(d)+' days'};
+function sky(s){if(!s.rise)return s.display>8?' Still getting the time...':'';const n=Date.now()/1000;
+ if(s.display==9)return n<s.rise?` Sunrise at ${at(s.rise)}, in ${span(s.rise-n)}.`:` Sunset at ${at(s.set)}, in ${span(s.set-n)}.`;
+ if(s.display!=10)return'';const p=s.moon,name=p<7||p>353?'New moon':p<83?'Waxing crescent':p<97?'First quarter':p<173?'Waxing gibbous':p<187?'Full moon':p<263?'Waning gibbous':p<277?'Last quarter':'Waning crescent';
+ return` ${name}, ${Math.round((1-Math.cos(p*Math.PI/180))*50)}% lit. ${s.full<s.new?'Full':'New'} moon ${days(Math.min(s.full,s.new))}.`}
 async function status(){try{const s=await get('/status');if(s.mode===undefined)return;
- $('say').textContent=s.mode==0?'Asleep. Tap the panel to wake it.':s.mode==1?'Starting up...':s.mode==3?'Powering down...':s.timerShown?(s.timer>0?'Focus. The ring shows how much time is left.':'Time is up!'):about[s.display]+(s.display==0&&!s.time?' Still getting the time...':s.display==8?(s.piKnown?` fivepi is ${s.piLoad}% busy at ${Math.round(s.piTemp*1.8+32)}°F.`:' Nothing from fivepi yet.'):'');
+ $('say').textContent=s.mode==0?'Asleep. Tap the panel to wake it.':s.mode==1?'Starting up...':s.mode==3?'Powering down...':s.timerShown?(s.timer>0?'Focus. The ring shows how much time is left.':'Time is up!'):about[s.display]+(s.display==0&&!s.time?' Still getting the time...':s.display==8?(s.piKnown?` fivepi is ${s.piLoad}% busy at ${Math.round(s.piTemp*1.8+32)}°F.`:' Nothing from fivepi yet.'):sky(s));
  timing=s.timer>0;$('focus').textContent=timing?'Stop':'Start';$('left').textContent=timing?(s.timer/60|0)+':'+two(s.timer%60):'';
  for(const b of $('pick').children)b.setAttribute('aria-pressed',s.cycling?b.dataset.c=='a':b.dataset.c=='d'&&b.dataset.v==s.display);
- if(performance.now()-sliding>1500){$('bright').value=s.bright;$('hue').value=s.hue;$('follow').checked=s.follow;$('night').checked=s.night==1;$('nb').value=s.nightBright;for(const[i,v]of[['nf',s.nightFrom],['nt',s.nightTo]])if(document.activeElement!==$(i))$(i).value=clock(v);if(s.cycle!==cycle&&!$('steps').contains(document.activeElement)){cycle=s.cycle;steps=cycle.split('-').map(x=>x.split('.').map(Number));drawSteps()}}
+ if(performance.now()-sliding>1500){$('bright').value=s.bright;$('hue').value=s.hue;$('follow').checked=s.follow;$('night').checked=s.night==1;if(!placing){$('lat').value=s.lat;$('lon').value=s.lon}$('nb').value=s.nightBright;for(const[i,v]of[['nf',s.nightFrom],['nt',s.nightTo]])if(document.activeElement!==$(i))$(i).value=clock(v);if(s.cycle!==cycle&&!$('steps').contains(document.activeElement)){cycle=s.cycle;steps=cycle.split('-').map(x=>x.split('.').map(Number));drawSteps()}}
  if(s.nets.length)$('nets').replaceChildren(...s.nets.sort((a,b)=>b.rssi-a.rssi).map(n=>{const l=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=n.name||'Hidden network';b.textContent=(n.ch==s.channel?'live, ':'')+'channel '+n.ch+', '+n.rssi+' dBm';l.append(a,b);return l}));
  layout=s;if(performance.now()-sliding>1500){$('lit').checked=s.panel==1;$('test').checked=s.test==1}$('lit').disabled=s.panel==2;$('setup').hidden=!s.test;
  if(s.test)$('say').textContent='Panel test. This is what the real panel should show.';
  $('facts').textContent=`${s.panel==2?'The panel driver did not start.':s.panel?`Panel uses about ${s.watts} W.`:`Panel is off. On, it would use about ${s.watts} W.`} Frames a second: board ${s.fps}, page ${fps}. Version ${s.version}${s.nightNow?', dimmed for the night,':''} in ${s.slot}, ${s.proven?'kept':'on trial'}, up ${s.up<120?s.up+' s':Math.round(s.up/60)+' min'}.`}catch(e){}}
 setInterval(()=>document.hidden||status(),1000);status();
 const send=(c,v)=>get(`/do?c=${c}&v=${v}`,{method:'POST'}).then(()=>setTimeout(status,600)).catch(()=>{});
+$('lat').oninput=$('lon').oninput=()=>{placing=true;$('placed').textContent=''};
+$('place').onclick=()=>get(`/place?lat=${encodeURIComponent($('lat').value.trim())}&lon=${encodeURIComponent($('lon').value.trim())}`,{method:'POST'}).then(()=>{placing=false;$('placed').textContent='Saved'}).catch(()=>$('placed').textContent='Use numbers like 40 and -90');
 $('focus').onclick=()=>send('S',timing?0:$('mins').value);
 $('night').onchange=e=>{sliding=performance.now();send('N',+e.target.checked)};$('nb').oninput=()=>sliding=performance.now();$('nb').onchange=e=>send('W',e.target.value);
 $('nf').onchange=e=>{if(e.target.value)send('U',mins(e.target.value))};$('nt').onchange=e=>{if(e.target.value)send('V',mins(e.target.value))};

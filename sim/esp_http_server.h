@@ -10,8 +10,8 @@ typedef int esp_err_t;
 enum httpd_method_t{HTTP_GET,HTTP_POST};enum httpd_err{HTTPD_400_BAD_REQUEST};
 struct httpd_req_t{int fd;std::string q,type,hdr;bool ch=false;};
 #define ESP_FAIL (-1)
-typedef void*httpd_handle_t;struct httpd_config_t{int stack_size;bool lru_purge_enable;int(*open_fn)(void*,int);};
-#define HTTPD_DEFAULT_CONFIG() {4096,false,nullptr}
+typedef void*httpd_handle_t;struct httpd_config_t{int stack_size;bool lru_purge_enable;int(*open_fn)(void*,int);int max_uri_handlers;};
+#define HTTPD_DEFAULT_CONFIG() {4096,false,nullptr,8}
 struct httpd_uri_t{const char*uri;httpd_method_t method;esp_err_t(*handler)(httpd_req_t*);void*user_ctx;};inline std::map<std::string,httpd_uri_t>rt;
 inline void httpd_resp_set_type(httpd_req_t*r,const char*t){r->type=t;}inline void httpd_resp_set_hdr(httpd_req_t*,const char*,const char*){}
 inline int httpd_resp_send(httpd_req_t*r,const char*b,long n){if(n<0)n=strlen(b);std::string o="HTTP/1.1 200 OK\r\nContent-Type: "+r->type+"\r\nContent-Length: "+std::to_string(n)+"\r\n\r\n";o.append(b,n);send(r->fd,o.data(),o.size(),MSG_NOSIGNAL);return 0;}

@@ -1,6 +1,6 @@
 # Tiny reactor
 
-A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on a Waveshare ESP32-S3-Zero, with a web page at `http://reactor.local`, Apple Home, and updates over WiFi. It has nine displays, a focus timer and night mode.
+A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on a Waveshare ESP32-S3-Zero, with a web page at `http://reactor.local`, Apple Home, and updates over WiFi. It has eleven displays, a focus timer and night mode.
 
 ## Update it
 
@@ -44,3 +44,5 @@ Power it from a USB-C charger, not a computer's USB port. The code limits the li
 - `src/displays.h` draws every display. `panel.h` drives the LEDs, `page.h` is the web page, and `main.cpp` ties it together.
 - `case/` has the 3D-printed case: shell, back (lid) and stand. Print the stand at 100% infill.
 - `sim/build.sh` runs the same code on a computer, without a board.
+
+The sun and moon displays need a rough location, which you set on the web page. It is saved on the board, not in this repo.

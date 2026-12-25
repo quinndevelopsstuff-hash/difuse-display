@@ -9,14 +9,14 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DISPLAYS };
 enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
 
 // What the cycle shows: every display once, in order, each on or off and with its own time.
 struct Cycle {
   struct Step { uint8_t display; bool on; uint16_t seconds; } steps[DISPLAYS] = {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
-    {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}};
+    {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -77,6 +77,9 @@ class Reactor {
   // How hard the Raspberry Pi is working: load 0 to 1, temperature in Celsius
   bool piKnown = false;
   float piLoad = 0, piTemp = 50;
+  // The sky. sunAt goes 0 to 1 from sunrise to sunset, then 1 to 2 from sunset to sunrise.
+  bool skyKnown = false, south = false;
+  float sunAt = 0, moon = 0;          // moon phase in degrees: 0 new, 180 full
   bool followColor = false;           // lava, rain, fire and ripples use the chosen color instead of their own
   Cycle cycle;
   bool cycling = true;
@@ -143,6 +146,8 @@ class Reactor {
       if (fade[RIPPLES] > 0) drawRipples(dt, fade[RIPPLES] * clamp01(level.core));
       if (fade[HEART] > 0) drawHeart(t, fade[HEART] * clamp01(level.core));
       if (fade[PI_CORE] > 0) drawPi(t, dt, fade[PI_CORE] * clamp01(level.core));
+      if (fade[SUN] > 0) drawSun(t, fade[SUN] * clamp01(level.core));
+      if (fade[MOON] > 0) drawMoon(t, fade[MOON] * clamp01(level.core));
       if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));
     }
     finish();
@@ -395,6 +400,66 @@ class Reactor {
       float v = fminf(1, core * 0.8f + blade * (0.5f + 0.5f * load));
       addPlain(i, f * (c[0] * v + hot), f * (c[1] * v + hot), f * (c[2] * v + hot));
     }
+  }
+
+  static float mix(float a, float b, float k) { return a + (b - a) * k; }
+
+  // The sun crosses the sky from left to right, then creeps back under the ground until sunrise
+  void drawSun(double t, float f) {
+    constexpr float GROUND = 11.5f;
+    if (!skyKnown) { drawWaiting(t, f); return; }
+    bool day = sunAt < 1;
+    float along = day ? sunAt : sunAt - 1, high = sinf(along * (float)M_PI);
+    float x = day ? 1 + 13 * along : 14 - 13 * along, y = day ? GROUND - 9 * high : GROUND + 1 + 2 * high;
+    float light = day ? ease(high * 3.2f) : 0, glow = day ? 1 - ease((high - 0.1f) / 0.45f) : 1 - ease(high * 5);
+    for (int i = 0; i < PIXELS; i++) {
+      float px = i % N, py = i / N, up = clamp01((GROUND - py) / GROUND), c[3];
+      float sky = clamp01(GROUND - py + 0.5f), near = expf(-fabsf(px - x) / 6) * (1 - up * 0.8f) * glow;
+      c[0] = sky * (mix(0.004f, 0.02f, light) + near * 0.5f);
+      c[1] = sky * (mix(0.006f, 0.12f + 0.08f * (1 - up), light) + near * 0.13f);
+      c[2] = sky * (mix(0.05f, 0.42f, light) * (0.6f + 0.4f * up) + near * 0.02f);
+      if (sky < 1) c[1] += (1 - sky) * mix(0.006f, 0.05f, light);  // the ground
+      if (day) {
+        float body = blob(px, py, x, y, 1.9f), halo = blob(px, py, x, y, 3.6f) * 0.35f, low = 1 - ease((high - 0.05f) / 0.5f);
+        if (py > GROUND + 0.5f) body = halo = 0;
+        float hide = 1 - body;
+        c[0] = c[0] * hide + body + halo;
+        c[1] = c[1] * hide + body * mix(0.72f, 0.3f, low) + halo * mix(0.6f, 0.2f, low);
+        c[2] = c[2] * hide + body * mix(0.22f, 0.02f, low);
+      } else {
+        float ember = blob(px, py, x, y, 1.3f) * (0.3f + 0.06f * wave(t, 1.2));
+        c[0] += ember; c[1] += ember * 0.2f;
+      }
+      addPlain(i, f * c[0], f * c[1], f * c[2]);
+    }
+  }
+
+  void drawMoon(double t, float f) {
+    if (!skyKnown) { drawWaiting(t, f); return; }
+    static const float SEAS[][4] = {{-2.2f, -2.4f, 1.9f, .4f}, {1.3f, -2.6f, 1.5f, .35f}, {2.9f, -.4f, 1.3f, .35f}, {-3.4f, .8f, 1.7f, .3f}, {.6f, 3.9f, .9f, -.25f}};
+    static const float STARS[][3] = {{1, 1, .8f}, {14, 2, 1.1f}, {13.5f, 13.5f, .6f}, {2, 14, 1.4f}, {8, 0, .5f}};
+    constexpr float R = 6;
+    bool waxing = moon < 180;
+    float edge = cosf(moon * (float)M_PI / 180), lit = (1 - edge) / 2;
+    for (int i = 0; i < PIXELS; i++) {
+      float x = i % N - 7.5f, y = i / N - 7.5f, d = radius[i];
+      float disc = clamp01(R + 0.5f - d);
+      // The shadow's edge is half an ellipse. The lit side is on the right as the moon grows, seen from the north.
+      float side = (waxing ? x : -x) * (south ? -1 : 1), half = sqrtf(fmaxf(0, R * R - y * y));
+      float sun = clamp01((side - edge * half) / 1.1f + 0.5f) * clamp01(lit * 40);
+      float sea = 1;
+      for (auto& m : SEAS) sea -= m[3] * blob(south ? -x : x, south ? -y : y, m[0], m[1], m[2]);
+      float v = disc * (sun * 0.8f * sea + 0.03f), halo = expf(-fmaxf(0, d - R) / 1.6f) * (1 - disc) * 0.10f * lit;
+      float star = 0;
+      for (auto& s : STARS) star += blob(i % N, i / N, s[0], s[1], 0.6f) * (0.16f + 0.10f * wave(t, s[2], s[0]));
+      star *= 1 - disc;
+      addPlain(i, f * (v + halo + star), f * (v * 0.86f + halo * 0.9f + star), f * (v * 0.62f + halo + star * 1.2f + disc * 0.012f + 0.008f));
+    }
+  }
+
+  void drawWaiting(double t, float f) {  // until the time is known
+    float v = f * (0.15f + 0.08f * wave(t, 1.6));
+    for (int i = 0; i < PIXELS; i++) if (radius[i] < 1.8f) addPlain(i, v, v, v);
   }
 
   void drawTimer(double t, float f) {

@@ -1,4 +1,4 @@
-// Tiny reactor, version 0.6: a 16x16 desk light with nine displays, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Tiny reactor, version 0.7: a 16x16 desk light with eleven displays, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -16,12 +16,13 @@
 #include "displays.h"
 #include "page.h"
 #include "panel.h"
+#include "sky.h"
 #include "secrets.h"  // WIFI_NAME, WIFI_PASSWORD and OTA_HASH
 #ifndef OTA_HASH
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.6";
+const char* VERSION_NAME = "0.7";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -37,6 +38,10 @@ Preferences prefs;
 // Night mode, in minutes after midnight
 bool nightMode = false;
 int nightFrom = 22 * 60, nightTo = 7 * 60;
+// Where the reactor is, for sunrise and sunset. A rough guess until the page sets it.
+std::atomic<float> latitude{40}, longitude{-90};
+std::atomic<bool> placeSent{false};
+SunTimes sun = {0, 0};
 // Sent by fivepi every few seconds, see pi/
 std::atomic<int> piLoad{0}, piTemp{0};
 std::atomic<uint32_t> piHeard{0};
@@ -261,6 +266,18 @@ esp_err_t takePi(httpd_req_t* r) {  // POST /pi?load=37&temp=52
   piHeard = millis() | 1;
   return httpd_resp_send(r, "ok", 2);
 }
+esp_err_t takePlace(httpd_req_t* r) {  // POST /place?lat=40&lon=-90
+  char query[60], lat[16], lon[16];
+  if (httpd_req_get_url_query_str(r, query, sizeof query) != ESP_OK || httpd_query_key_value(query, "lat", lat, sizeof lat) != ESP_OK ||
+      httpd_query_key_value(query, "lon", lon, sizeof lon) != ESP_OK)
+    return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Missing lat or lon");
+  float a = atof(lat), o = atof(lon);
+  if (!(a >= -65 && a <= 65 && o >= -180 && o <= 180)) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Out of range");
+  latitude = a;
+  longitude = o;
+  placeSent = true;
+  return httpd_resp_send(r, "ok", 2);
+}
 esp_err_t takeCycle(httpd_req_t* r) {  // POST /cycle?v=0.1.60-1.0.15
   char query[160], v[150];
   Cycle c;
@@ -275,6 +292,7 @@ esp_err_t takeCycle(httpd_req_t* r) {  // POST /cycle?v=0.1.60-1.0.15
 void startServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.stack_size = 8192;
+  config.max_uri_handlers = 12;
   config.lru_purge_enable = true;  // drop the oldest visitor instead of refusing a new one
   config.open_fn = onOpen;
   httpd_handle_t server = nullptr;
@@ -290,6 +308,7 @@ void startServer() {
   route("/do", HTTP_POST, takeCommand);
   route("/cycle", HTTP_POST, takeCycle);
   route("/pi", HTTP_POST, takePi);
+  route("/place", HTTP_POST, takePlace);
 }
 
 String quoted(const String& s) {
@@ -320,6 +339,12 @@ void shareStatus(bool timeKnown) {
   j += ",\"nightNow\":" + String(reactor.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
   j += ",\"nightBright\":" + String((int)lroundf(reactor.nightBrightness * 100));
   j += ",\"piKnown\":" + String(reactor.piKnown ? "true" : "false") + ",\"piLoad\":" + String(piLoad.load()) + ",\"piTemp\":" + String(piTemp.load());
+  if (reactor.skyKnown) {
+    double utc = time(nullptr);
+    j += ",\"rise\":" + String((long)sun.rise) + ",\"set\":" + String((long)sun.set) + ",\"moon\":" + String(reactor.moon, 1);
+    j += ",\"full\":" + String((long)nextPhase(utc, 180)) + ",\"new\":" + String((long)nextPhase(utc, 0));
+  }
+  j += ",\"lat\":" + String(latitude.load(), 2) + ",\"lon\":" + String(longitude.load(), 2);
   j += ",\"panel\":" + String(!panelFound ? 2 : panelOn ? 1 : 0) + ",\"test\":" + String(seconds() < testUntil ? 1 : 0);
   j += ",\"turns\":" + String((int)panel.layout.turns) + ",\"mirror\":" + String((int)panel.layout.mirror);
   j += ",\"zigzag\":" + String((int)panel.layout.zigzag) + ",\"red\":" + String((int)panel.layout.redFirst);
@@ -362,6 +387,8 @@ void setup() {
   reactor.brightness = nowBright / 100.0f;
   reactor.hue = nowHue;
   reactor.saturation = nowSat;
+  latitude = prefs.getFloat("lat", latitude);
+  longitude = prefs.getFloat("lon", longitude);
   nightMode = prefs.getInt("night", 0);
   nightFrom = prefs.getInt("nightFrom", nightFrom);
   nightTo = prefs.getInt("nightTo", nightTo);
@@ -442,6 +469,28 @@ void loop() {
   timeval now;
   gettimeofday(&now, nullptr);
   bool timeKnown = now.tv_sec > 1700000000;
+  // The sky changes slowly, so work it out every 10 seconds
+  static double lastSky = -100;
+  bool moved = placeSent.exchange(false);
+  if (moved) { prefs.putFloat("lat", latitude); prefs.putFloat("lon", longitude); }
+  if (timeKnown && (moved || !reactor.skyKnown || t - lastSky > 10)) {
+    lastSky = t;
+    double utc = now.tv_sec, day = 86400;
+    sun = sunTimes(utc, latitude, longitude);
+    if (utc < sun.rise) {
+      double before = sunTimes(utc - day, latitude, longitude).set;
+      reactor.sunAt = 1 + (utc - before) / (sun.rise - before);
+    } else if (utc > sun.set) {
+      double after = sunTimes(utc + day, latitude, longitude).rise;
+      reactor.sunAt = 1 + (utc - sun.set) / (after - sun.set);
+      sun = sunTimes(utc + day, latitude, longitude);  // the page shows what's next
+    } else reactor.sunAt = (utc - sun.rise) / (sun.set - sun.rise);
+    reactor.sunAt = constrain(reactor.sunAt, 0.0f, 1.999f);
+    reactor.moon = moonPhase(utc);
+    reactor.south = latitude < 0;
+    reactor.skyKnown = true;
+  }
+
   float hour = -1, minute = -1;
   reactor.night = false;
   if (timeKnown) {
