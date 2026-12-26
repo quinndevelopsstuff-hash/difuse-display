@@ -9,7 +9,8 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, DISPLAYS };
+enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER };
 enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
 
 // What the cycle shows: every display once, in order, each on or off and with its own time.
@@ -17,7 +18,8 @@ struct Cycle {
   struct Step { uint8_t display; bool on; uint16_t seconds; } steps[DISPLAYS] = {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
     {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30},
-    {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30}};
+    {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30},
+    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -114,6 +116,22 @@ class Difuse {
 
   void shuffle(uint32_t seed) { dice = seed | 1; }  // so it plays out differently after every start
 
+  bool party = false;  // fireworks over everything, even while asleep
+
+  // Color memory: it flashes a pattern on four pads, someone repeats it on the page, and it gets one longer each round
+  GameState game = NO_GAME;
+  int gameRound = 0, gameGot = 0, gameBest = 0;
+  void startGame(double t) { gameRound = 0; gameGot = 0; setGame(GET_READY, t); pad = -1; }
+  void endGame() { game = NO_GAME; }
+  void press(int k, double t) {
+    if (game != YOUR_TURN || k < 0 || k > 3) return;
+    pad = k; padUntil = t + 0.25; gameAt = t;
+    if (pattern[gameGot] != k) { setGame(GAME_OVER, t); return; }
+    if (++gameGot < gameRound) return;
+    if (gameRound > gameBest) gameBest = gameRound;
+    setGame(RIGHT, t);
+  }
+
   void next(double t) { show((Display)cycle.after(current), t); }
 
   // hour and minute are 0 to 1 around the face, or below 0 before the time is known
@@ -158,8 +176,17 @@ class Difuse {
       if (fade[LIFE] > 0) drawLife(dt, fade[LIFE] * clamp01(level.core));
       if (fade[BLACK_HOLE] > 0) drawBlackHole(t, dt, fade[BLACK_HOLE] * clamp01(level.core));
       if (fade[NOVA] > 0) drawNova(t, dt, fade[NOVA] * clamp01(level.core)); else novaAge = -1;
+      if (fade[FIREFLIES] > 0) drawFireflies(t, dt, fade[FIREFLIES] * clamp01(level.core)); else swarmAge = -1;
+      if (fade[SAND] > 0) drawSand(t, dt, fade[SAND] * clamp01(level.core));
       if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));
     }
+    float bursts = mode_ == ASLEEP ? 0 : fade[FIREWORKS] * clamp01(level.core);
+    if (game != NO_GAME) stepGame(t);
+    gameFade = clamp01(gameFade + (game != NO_GAME ? dt : -dt) / 0.5f);
+    if (gameFade > 0) { cover(gameFade); bursts *= 1 - gameFade; drawGame(t, gameFade); }
+    partyFade = clamp01(partyFade + (party ? dt : -dt) / 1.5f);
+    if (partyFade > 0) { cover(partyFade); bursts = fmaxf(bursts, partyFade); }
+    if (bursts > 0) drawFireworks(dt, bursts);
     finish();
   }
 
@@ -636,6 +663,198 @@ class Difuse {
     }
   }
 
+  void cover(float f) { for (auto& p : rgb) for (float& v : p) v *= 1 - f; }  // makes room for something on top
+
+  // Light at a spot between LEDs, shared by the four around it, so slow things glide instead of jumping
+  void dot(float x, float y, float r, float g, float b) {
+    int ix = (int)floorf(x), iy = (int)floorf(y);
+    float fx = x - ix, fy = y - iy;
+    for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+      int px = ix + i, py = iy + j;
+      if (px < 0 || px >= N || py < 0 || py >= N) continue;
+      float k = (i ? fx : 1 - fx) * (j ? fy : 1 - fy);
+      addPlain(py * N + px, r * k, g * k, b * k);
+    }
+  }
+
+  // Fireworks: rockets climb and burst into sparks that slow down, fall and burn out
+  struct Spark { float x, y, vx, vy, age, life; uint8_t color; bool gold; } sparks[130] = {};
+  struct Rocket { float x, y, vx, top; bool up; } rockets[3] = {};
+  int nextSpark = 0;
+  float untilRocket = 0.2f;
+
+  void burst(float x, float y) {
+    int kind = (int)(roll() * 6), color = (int)(roll() * 6), second = roll() < 0.4f ? (int)(roll() * 6) : color;
+    int count = kind == 1 ? 18 : 30;  // 1 is a ring, 2 is a slow gold willow, the rest are round
+    float size = 9.5f + 5 * roll(), tilt = roll() * 2 * (float)M_PI;
+    for (int i = 0; i < count; i++) {
+      Spark& s = sparks[nextSpark++ % 130];
+      float a = tilt + i * 2 * (float)M_PI / count, v = size * (kind == 1 ? 1 : 0.15f + 0.85f * roll());
+      s = {x, y, v * cosf(a), v * sinf(a), 0, (kind == 2 ? 2.4f : 1.5f) + 0.6f * roll(), (uint8_t)(i % 2 ? second : color), kind == 2};
+    }
+  }
+  void drawFireworks(float dt, float f) {
+    static const float COLORS[6][3] = {{1, .10f, .08f}, {1, .42f, .05f}, {.10f, 1, .20f}, {.08f, .45f, 1}, {.70f, .10f, 1}, {1, .12f, .45f}};
+    untilRocket -= dt;
+    if (untilRocket <= 0) {
+      for (auto& r : rockets) if (!r.up) { r = {3 + 9 * roll(), N, 1.6f * (roll() - 0.5f), 2.5f + 4.5f * roll(), true}; break; }
+      untilRocket = party ? 0.25f + 0.5f * roll() : 0.5f + 1.0f * roll();
+    }
+    for (auto& r : rockets) {
+      if (!r.up) continue;
+      float speed = 3 + 1.6f * (r.y - r.top);  // slows down as it nears the top
+      r.y -= speed * dt; r.x += r.vx * dt;
+      dot(r.x, r.y, f * 0.9f, f * 0.5f, f * 0.15f);
+      dot(r.x, r.y + 1, f * 0.35f, f * 0.12f, f * 0.02f);
+      if (r.y <= r.top + 0.2f) { r.up = false; burst(r.x, r.y); }
+    }
+    for (auto& s : sparks) {
+      if (s.age >= s.life) continue;
+      s.age += dt;
+      float drag = expf(-(s.gold ? 1.9f : 1.7f) * dt);
+      s.vx *= drag; s.vy = s.vy * drag + (s.gold ? 3.2f : 2.4f) * dt;
+      s.x += s.vx * dt; s.y += s.vy * dt;
+      float left = clamp01(1 - s.age / s.life), v = f * left * sqrtf(left) * 1.5f, hot = f * expf(-s.age * 9) * 0.6f;
+      const float* c = COLORS[s.color];
+      if (s.gold) dot(s.x, s.y, v + hot, v * (0.25f + 0.25f * left) + hot, v * 0.04f + hot);
+      else dot(s.x, s.y, v * c[0] + hot, v * c[1] + hot, v * c[2] + hot);
+    }
+  }
+
+  // Fireflies: each keeps its own rhythm, but nudges it toward the flashes around it. That alone brings the whole
+  // swarm into step, as in some real species (the Kuramoto model). Then they scatter and start over.
+  static constexpr int FLIES = 14;
+  struct Fly { float phase, pace, x, y, drift; } flies[FLIES] = {};
+  float swarmAge = -1, together = 0;
+
+  void drawFireflies(double t, float dt, float f) {
+    if (swarmAge < 0 || together > 11) {
+      for (int k = 0; k < FLIES; k++) {
+        if (swarmAge < 0) flies[k].drift = roll() * 100;
+        flies[k].phase = roll();
+        flies[k].pace = 0.42f * (1 + 0.16f * (roll() - 0.5f));  // flashes a second
+      }
+      swarmAge = together = 0;
+    }
+    swarmAge += dt;
+    float cx = 0, cy = 0;
+    for (auto& k : flies) { cx += cosf(k.phase * 2 * (float)M_PI) / FLIES; cy += sinf(k.phase * 2 * (float)M_PI) / FLIES; }
+    float agree = sqrtf(cx * cx + cy * cy), pull = 0.11f * ease((swarmAge - 6) / 22);
+    if (agree > 0.93f) together += dt;
+    for (int i = 0; i < PIXELS; i++) { float low = clamp01((i / N - 10) / 5.0f); addPlain(i, 0, f * 0.010f * low, f * (0.006f + 0.004f * low)); }
+    for (int n = 0; n < FLIES; n++) {
+      Fly& k = flies[n];
+      float a = k.phase * 2 * (float)M_PI;
+      k.phase += dt * (k.pace + pull * (cy * cosf(a) - cx * sinf(a)));
+      k.phase -= floorf(k.phase);
+      // a loose grid, so they don't bunch up, with each one wandering around its spot
+      float x = 1.8f + (n % 4) * 3.9f + (n / 4 % 2 ? 0.9f : -0.4f) + 1.5f * wave(t, 0.31 + n * 0.017, k.drift);
+      float y = 2 + (n / 4) * 3.7f + 1.4f * wave(t, 0.27 + n * 0.013, k.drift * 1.7);
+      float p = k.phase, v = f * (0.03f + (p < 0.06f ? ease(p / 0.06f) : expf(-(p - 0.06f) * 9)));
+      for (int j = -2; j <= 3; j++) for (int i = -2; i <= 3; i++) {
+        int px = (int)floorf(x) + i, py = (int)floorf(y) + j;
+        if (px < 0 || px >= N || py < 0 || py >= N) continue;
+        float b = v * blob(px, py, x, y, 1.05f);
+        addPlain(py * N + px, b * 0.72f, b * 0.95f, b * 0.10f);
+      }
+    }
+  }
+
+  // Falling sand: grains pour in and pile up, sliding off anything steep. When it's full, the floor opens.
+  uint8_t sand[PIXELS] = {};                 // 0 is empty, otherwise a color
+  float sandShade[PIXELS][3] = {}, sandStep = 0, sandPause = 0, sandHue = 0, gapWidth = 0;
+  bool draining = false;
+  int stuck = 0;
+
+  void drawSand(double t, float dt, float f) {
+    constexpr float STEP = 1 / 18.0f;
+    for (sandStep += dt; sandStep >= STEP; sandStep -= STEP) {
+      if (sandPause > 0) { sandPause -= STEP; continue; }
+      int count = 0;
+      for (uint8_t g : sand) count += g != 0;
+      if (draining) {
+        gapWidth = fminf(9, gapWidth + STEP * 2.5f);
+        for (int x = 0; x < N; x++) if (fabsf(x - 7.5f) < gapWidth) sand[(N - 1) * N + x] = 0;
+        if (!count) { draining = false; sandPause = 0.8f; sandHue = roll() * 250; continue; }
+      }
+      for (int y = N - 2; y >= 0; y--) {
+        bool fromLeft = roll() < 0.5f;
+        for (int k = 0; k < N; k++) {
+          int x = fromLeft ? k : N - 1 - k, at = y * N + x, to = at + N;
+          if (!sand[at]) continue;
+          if (sand[to]) {
+            int side = roll() < 0.5f ? 1 : -1;
+            if (x + side < 0 || x + side >= N || sand[to + side] || sand[at + side]) side = -side;
+            if (x + side < 0 || x + side >= N || sand[to + side] || sand[at + side]) continue;
+            to += side;
+          }
+          sand[to] = sand[at]; sand[at] = 0;
+        }
+      }
+      if (!draining) {
+        int x = (int)lroundf(7.5f + 5.5f * wave(t, 0.35) * (0.75f + 0.25f * wave(t, 0.13, 2)));
+        stuck = sand[x] ? stuck + 1 : 0;  // the last grain could not fall, so the pile reaches the top
+        if (count > 185 || stuck > 2) { draining = true; gapWidth = 0; stuck = 0; sandPause = 1.2f; }
+        else if (!sand[x] && roll() < 0.5f) { sandHue = fmodf(sandHue + 0.55f, 250); sand[x] = 1 + (uint8_t)fmodf(sandHue + 10 * roll(), 250); }
+      }
+    }
+    for (int i = 0; i < PIXELS; i++)
+      for (int c = 0; c < 3; c++) {
+        float to = 0;
+        if (sand[i]) {
+          float full = clamp01(fabsf(fmodf((sand[i] - 1) / 250.0f * 6 + (c == 0 ? 0 : c == 1 ? 4 : 2), 6) - 3) - 1);
+          to = 0.42f * full * full + 0.02f;
+        }
+        float& v = sandShade[i][c];
+        v += (to - v) * fminf(1, dt * 16);
+        if (v < 0.002f) v = 0;
+        rgb[i][c] += f * v;
+      }
+  }
+
+  // The game's inner workings
+  static constexpr int LONGEST = 99;
+  uint8_t pattern[LONGEST] = {};
+  int pad = -1;
+  double padUntil = 0, gameAt = 0;
+  float gameFade = 0, partyFade = 0;
+
+  void setGame(GameState s, double t) { game = s; gameAt = t; }
+  void stepGame(double t) {
+    float s = (float)(t - gameAt);
+    if (game == GET_READY && s > 1.2f) { gameRound = 1; pattern[0] = (uint8_t)(roll() * 4); setGame(WATCH, t); }
+    else if (game == WATCH) {
+      float on = fmaxf(0.24f, 0.56f - 0.03f * gameRound), each = on + 0.16f;  // faster every round
+      int k = (int)(s / each);
+      if (k >= gameRound) { pad = -1; gameGot = 0; setGame(YOUR_TURN, t); }
+      else { pad = pattern[k]; padUntil = gameAt + k * each + on; }
+    } else if (game == YOUR_TURN && s > 20) setGame(GAME_OVER, t);
+    else if (game == RIGHT && s > 1.1f) {
+      if (gameRound >= LONGEST) { setGame(GAME_OVER, t); return; }
+      pattern[gameRound++] = (uint8_t)(roll() * 4);
+      setGame(WATCH, t);
+    } else if (game == GAME_OVER && s > 20) endGame();
+  }
+  void drawGame(double t, float f) {
+    static const float PADS[4][3] = {{.03f, .40f, 1}, {1, .08f, .36f}, {1, .48f, 0}, {.05f, .85f, .16f}};
+    float s = (float)(t - gameAt);
+    for (int k = 0; k < 4; k++) {
+      bool lit = pad == k && t < padUntil;
+      float v = 0.05f;
+      if (game == RIGHT) v = 0.05f + 0.5f * ease(s / 0.25f) * (1 - ease((s - 0.35f) / 0.5f));
+      if (game == GAME_OVER) v = s < 2.4f && k == pattern[gameGot < LONGEST ? gameGot : 0] ? 0.05f + 0.95f * (0.5f - 0.5f * cosf(s * 2 * (float)M_PI / 0.8f)) : 0.05f;
+      if (lit && game != GAME_OVER) v = 1;
+      padGlow[k] += (v - padGlow[k]) * 0.45f;
+      float x0 = k % 2 ? 11.5f : 3.5f, y0 = k / 2 ? 11.5f : 3.5f;
+      for (int i = 0; i < PIXELS; i++) {
+        float dx = fmaxf(0, fabsf(i % N - x0) - 1.6f), dy = fmaxf(0, fabsf(i / N - y0) - 1.6f);
+        float in = clamp01(2.1f - sqrtf(dx * dx + dy * dy)) * padGlow[k] * f;
+        if (in > 0) addPlain(i, in * PADS[k][0], in * PADS[k][1], in * PADS[k][2]);
+      }
+    }
+  }
+  float padGlow[4] = {};
+
   void drawDrawing(float f) {
     for (int i = 0; i < PIXELS; i++) addPlain(i, f * drawing[i * 3] / 255, f * drawing[i * 3 + 1] / 255, f * drawing[i * 3 + 2] / 255);
   }
@@ -663,6 +882,7 @@ class Difuse {
   // Brightness, then the power limit, then whole numbers for the LEDs
   void finish() {
     float now = brightness + (fminf(brightness, nightBrightness) - brightness) * nightMix;
+    now += (fmaxf(brightness, 0.8f) - now) * partyFade;  // New Year's is never dim
     float scale = now * now, sum = 0;
     for (auto& p : rgb) for (float& v : p) { v = clamp01(v) * scale; sum += v; }
     amps = sum * AMP_PER_CHANNEL;

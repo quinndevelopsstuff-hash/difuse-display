@@ -1,6 +1,6 @@
 # Difuse
 
-A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on a Waveshare ESP32-S3-Zero, with a web page at `http://difuse.local`, Apple Home, and updates over WiFi. It has sixteen displays, one you can draw on, a focus timer and night mode.
+A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on a Waveshare ESP32-S3-Zero, with a web page at `http://difuse.local`, Apple Home, and updates over WiFi. It has nineteen displays, one you can draw on, a focus timer and night mode.
 
 ## Update it
 

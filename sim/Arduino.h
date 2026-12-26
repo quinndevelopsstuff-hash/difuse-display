@@ -30,3 +30,8 @@ struct Q{std::mutex m;std::queue<std::string>q;size_t n;};typedef Q*QueueHandle_
 inline Q*xQueueCreate(int,size_t n){auto q=new Q;q->n=n;return q;}
 inline int xQueueSend(Q*q,const void*p,int){std::lock_guard<std::mutex>l(q->m);q->q.push(std::string((const char*)p,q->n));return 1;}
 inline int xQueueReceive(Q*q,void*p,int){std::lock_guard<std::mutex>l(q->m);if(q->q.empty())return 0;memcpy(p,q->q.front().data(),q->n);q->q.pop();return 1;}
+
+// SIM_TIME=seconds since 1970 starts the simulator's clock somewhere else
+#include <sys/time.h>
+inline int simNow(timeval*v,void*){gettimeofday(v,nullptr);static long off=getenv("SIM_TIME")?atol(getenv("SIM_TIME"))-v->tv_sec:0;v->tv_sec+=off;return 0;}
+#define gettimeofday simNow

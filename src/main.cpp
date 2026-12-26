@@ -1,4 +1,4 @@
-// Difuse, version 0.11: a 16x16 desk light with sixteen displays, one you can draw on, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Difuse, version 0.12: a 16x16 desk light with nineteen displays, one you can draw on, a memory game, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -24,7 +24,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.11";
+const char* VERSION_NAME = "0.12";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -51,6 +51,8 @@ Cycle newCycle;                 // sent by the page, picked up by loop()
 bool cycleSent = false;
 uint8_t newDrawing[PIXELS * 3] = {};  // the newest drawing, also from the page
 bool drawingSent = false;
+// The game, for the page to follow closely: state, round, how many are right so far, best
+std::atomic<int> gameNow[4] = {{0}, {0}, {0}, {0}};
 SemaphoreHandle_t lock;         // guards what the web server reads
 // The last 2 seconds of frames, so the page can fetch several at once and play them smoothly
 struct Frame { uint32_t ms; uint8_t pixels[PIXELS * 3]; };
@@ -326,6 +328,13 @@ esp_err_t sendDrawing(httpd_req_t* r) {
   httpd_resp_set_hdr(r, "Cache-Control", "no-store");
   return httpd_resp_send(r, (const char*)picture, sizeof picture);
 }
+esp_err_t sendGame(httpd_req_t* r) {
+  char text[80];
+  snprintf(text, sizeof text, "{\"state\":%d,\"round\":%d,\"got\":%d,\"best\":%d}", gameNow[0].load(), gameNow[1].load(), gameNow[2].load(), gameNow[3].load());
+  httpd_resp_set_type(r, "application/json");
+  httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+  return httpd_resp_send(r, text, HTTPD_RESP_USE_STRLEN);
+}
 void startServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.stack_size = 8192;
@@ -349,6 +358,7 @@ void startServer() {
   route("/cycle", HTTP_POST, takeCycle);
   route("/draw", HTTP_GET, sendDrawing);
   route("/draw", HTTP_POST, takeDrawing);
+  route("/game", HTTP_GET, sendGame);
   route("/pi", HTTP_POST, takePi);
   route("/place", HTTP_POST, takePlace);
 }
@@ -377,6 +387,7 @@ void shareStatus(bool timeKnown) {
   difuse.cycle.write(cycle, sizeof cycle);
   j += ",\"cycle\":\"" + String(cycle) + "\",\"follow\":" + String(difuse.followColor ? "true" : "false");
   j += ",\"timer\":" + String((int)ceilf(difuse.timerLeft(seconds()))) + ",\"timerShown\":" + String(difuse.showingTimer() ? 1 : 0);
+  j += ",\"party\":" + String(difuse.party ? 1 : 0) + ",\"game\":" + String(difuse.game == NO_GAME ? 0 : difuse.gameRound + 1);
   j += ",\"night\":" + String(nightMode ? 1 : 0);
   j += ",\"nightNow\":" + String(difuse.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
   j += ",\"nightBright\":" + String((int)lroundf(difuse.nightBrightness * 100));
@@ -418,6 +429,9 @@ void onWifi(WiFiEvent_t event, WiFiEventInfo_t info) {
   }
 }
 
+int savedBest = 0;        // the game's best round
+bool partyOver = false;   // someone ended the New Year's fireworks early
+
 void useDrawing() {
   memcpy(difuse.drawing, newDrawing, sizeof newDrawing);
   difuse.drawn = false;
@@ -444,6 +458,7 @@ void setup() {
   difuse.followColor = prefs.getInt("follow", 0);
   difuse.cycle.read(prefs.getString("cycle", "").c_str());  // keeps the usual cycle if nothing is saved
 
+  difuse.gameBest = savedBest = prefs.getInt("best", 0);
   if (prefs.getBytes("drawing", newDrawing, sizeof newDrawing) == sizeof newDrawing) useDrawing();
 
   WiFi.onEvent(onWifi);
@@ -471,6 +486,15 @@ void loop() {
 
   Command c;
   while (xQueueReceive(commands, &c, 0) == pdTRUE) {
+    bool other = c.what == 'd' || c.what == 'a' || c.what == 'p' || (c.what == 'o' && !c.value) || (c.what == 'S' && c.value);
+    if (other && (difuse.party || difuse.game != NO_GAME)) {  // choosing something else ends the fireworks or the game
+      if (difuse.party) partyOver = true;
+      difuse.party = false;
+      difuse.endGame();
+      if (c.what == 'p') continue;  // a tap on the panel only ends it
+    }
+    if (c.what == 'G') { if (c.value) difuse.startGame(t); else difuse.endGame(); }
+    if (c.what == 'H') difuse.press(c.value, t);
     if (c.what == 'd' && c.value >= 0 && c.value < DISPLAYS) { difuse.cycling = false; difuse.wake(t); difuse.pick((Display)c.value, t); }
     if (c.what == 'a') { difuse.cycling = true; difuse.wake(t); difuse.pick(difuse.display(), t); }
     if (c.what == 'p') difuse.toggle(t);
@@ -502,6 +526,7 @@ void loop() {
   }
   if (drew) {  // drawing puts the drawing on the panel, whatever was there
     saveDrawingAt = t + 3;
+    difuse.endGame();
     difuse.cycling = false;
     difuse.wake(t);
     if (difuse.display() != DRAWING || difuse.showingTimer()) difuse.pick(DRAWING, t);
@@ -515,6 +540,8 @@ void loop() {
     prefs.putInt("bright", nowBright); prefs.putInt("hue", nowHue); prefs.putInt("sat", nowSat);
     saveAt = 0;
   }
+
+  if (difuse.gameBest > savedBest) prefs.putInt("best", savedBest = difuse.gameBest);
 
   updateNetworks(t, dt);
 
@@ -559,6 +586,10 @@ void loop() {
     minute = (local.tm_min + (local.tm_sec + now.tv_usec / 1e6f) / 60) / 60;
     hour = (local.tm_hour % 12 + minute) / 12;
     int at = local.tm_hour * 60 + local.tm_min;
+    bool newYear = local.tm_mon == 0 && local.tm_mday == 1 && at < 2;  // the first two minutes of the year
+    if (!newYear) partyOver = false;
+    if (newYear && !partyOver && !difuse.party) difuse.endGame();
+    difuse.party = newYear && !partyOver;
     difuse.night = nightMode && (nightFrom <= nightTo ? at >= nightFrom && at < nightTo : at >= nightFrom || at < nightTo);
   }
   uint32_t heardPi = piHeard;
@@ -566,12 +597,13 @@ void loop() {
   difuse.piLoad = piLoad / 100.0f;
   difuse.piTemp = piTemp;
   difuse.render(t, hour, minute);
+  gameNow[0] = difuse.game; gameNow[1] = difuse.gameRound; gameNow[2] = difuse.gameGot; gameNow[3] = difuse.gameBest;
 
   xSemaphoreTake(lock, portMAX_DELAY);
   Frame& f = frames[made % KEPT];
   f.ms = (uint32_t)(t * 1000) + 1;
   static uint8_t picture[PIXELS * 3];
-  if (t < testUntil) drawTest(picture); else memcpy(picture, difuse.out, sizeof picture);
+  if (t < testUntil && !difuse.party) drawTest(picture); else memcpy(picture, difuse.out, sizeof picture);
   memcpy(f.pixels, picture, sizeof f.pixels);
   made++;
   xSemaphoreGive(lock);
