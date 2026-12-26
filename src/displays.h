@@ -10,7 +10,7 @@ constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
 enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, DISPLAYS };
-enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER };
+enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE };
 enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
 
 // What the cycle shows: every display once, in order, each on or off and with its own time.
@@ -123,6 +123,12 @@ class Difuse {
   int gameRound = 0, gameGot = 0, gameBest = 0;
   void startGame(double t) { gameRound = 0; gameGot = 0; setGame(GET_READY, t); pad = -1; }
   void endGame() { game = NO_GAME; }
+
+  // The other games run on the phone, which sends a picture after every move and checks in every few seconds.
+  // Half a minute without hearing from it ends the game.
+  uint8_t picture[PIXELS * 3] = {};
+  void showPicture(double t) { setGame(PICTURE, t); }
+  void stillPlaying(double t) { if (game == PICTURE) gameAt = t; }
   void press(int k, double t) {
     if (game != YOUR_TURN || k < 0 || k > 3) return;
     pad = k; padUntil = t + 0.25; gameAt = t;
@@ -834,8 +840,21 @@ class Difuse {
       pattern[gameRound++] = (uint8_t)(roll() * 4);
       setGame(WATCH, t);
     } else if (game == GAME_OVER && s > 20) endGame();
+    else if (game == PICTURE && s > 30) endGame();
   }
+  float shade[PIXELS][3] = {};
+  bool picturing = false;
   void drawGame(double t, float f) {
+    if (game != NO_GAME) picturing = game == PICTURE;  // remembered while it fades out
+    if (picturing) {
+      for (int i = 0; i < PIXELS; i++) for (int c = 0; c < 3; c++) {
+        float& v = shade[i][c];
+        v += (picture[i * 3 + c] / 255.0f - v) * 0.3f;
+        if (v < 0.002f) v = 0;
+        rgb[i][c] += v * f;
+      }
+      return;
+    }
     static const float PADS[4][3] = {{.03f, .40f, 1}, {1, .08f, .36f}, {1, .48f, 0}, {.05f, .85f, .16f}};
     float s = (float)(t - gameAt);
     for (int k = 0; k < 4; k++) {

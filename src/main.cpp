@@ -1,4 +1,4 @@
-// Difuse, version 0.12: a 16x16 desk light with nineteen displays, one you can draw on, a memory game, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Difuse, version 0.13: a 16x16 desk light with nineteen displays, one you can draw on, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -24,7 +24,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.12";
+const char* VERSION_NAME = "0.13";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -51,6 +51,8 @@ Cycle newCycle;                 // sent by the page, picked up by loop()
 bool cycleSent = false;
 uint8_t newDrawing[PIXELS * 3] = {};  // the newest drawing, also from the page
 bool drawingSent = false;
+uint8_t newPicture[PIXELS * 3] = {};  // what a game on the phone wants to show
+bool pictureSent = false;
 // The game, for the page to follow closely: state, round, how many are right so far, best
 std::atomic<int> gameNow[4] = {{0}, {0}, {0}, {0}};
 SemaphoreHandle_t lock;         // guards what the web server reads
@@ -305,20 +307,23 @@ esp_err_t takeCycle(httpd_req_t* r) {  // POST /cycle?v=0.1.60-1.0.15
   xSemaphoreGive(lock);
   return httpd_resp_send(r, "ok", 2);
 }
-esp_err_t takeDrawing(httpd_req_t* r) {  // POST /draw with 768 bytes: red, green, blue for each LED, row by row
-  uint8_t picture[sizeof newDrawing];
-  if (r->content_len != sizeof picture) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "A drawing is 768 bytes");
+// Takes 768 bytes: red, green, blue for each LED, row by row
+esp_err_t takeLights(httpd_req_t* r, uint8_t* to, bool& sent) {
+  uint8_t picture[PIXELS * 3];
+  if (r->content_len != sizeof picture) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "A picture is 768 bytes");
   for (size_t got = 0; got < sizeof picture;) {
     int n = httpd_req_recv(r, (char*)picture + got, sizeof picture - got);
     if (n <= 0) return ESP_FAIL;  // the phone went away
     got += n;
   }
   xSemaphoreTake(lock, portMAX_DELAY);
-  memcpy(newDrawing, picture, sizeof picture);
-  drawingSent = true;
+  memcpy(to, picture, sizeof picture);
+  sent = true;
   xSemaphoreGive(lock);
   return httpd_resp_send(r, "ok", 2);
 }
+esp_err_t takeDrawing(httpd_req_t* r) { return takeLights(r, newDrawing, drawingSent); }    // POST /draw
+esp_err_t takePicture(httpd_req_t* r) { return takeLights(r, newPicture, pictureSent); }  // POST /play
 esp_err_t sendDrawing(httpd_req_t* r) {
   uint8_t picture[sizeof newDrawing];
   xSemaphoreTake(lock, portMAX_DELAY);
@@ -359,6 +364,7 @@ void startServer() {
   route("/draw", HTTP_GET, sendDrawing);
   route("/draw", HTTP_POST, takeDrawing);
   route("/game", HTTP_GET, sendGame);
+  route("/play", HTTP_POST, takePicture);
   route("/pi", HTTP_POST, takePi);
   route("/place", HTTP_POST, takePlace);
 }
@@ -387,7 +393,7 @@ void shareStatus(bool timeKnown) {
   difuse.cycle.write(cycle, sizeof cycle);
   j += ",\"cycle\":\"" + String(cycle) + "\",\"follow\":" + String(difuse.followColor ? "true" : "false");
   j += ",\"timer\":" + String((int)ceilf(difuse.timerLeft(seconds()))) + ",\"timerShown\":" + String(difuse.showingTimer() ? 1 : 0);
-  j += ",\"party\":" + String(difuse.party ? 1 : 0) + ",\"game\":" + String(difuse.game == NO_GAME ? 0 : difuse.gameRound + 1);
+  j += ",\"party\":" + String(difuse.party ? 1 : 0) + ",\"game\":" + String(difuse.game == NO_GAME ? 0 : difuse.game == PICTURE ? 200 : difuse.gameRound + 1);
   j += ",\"night\":" + String(nightMode ? 1 : 0);
   j += ",\"nightNow\":" + String(difuse.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
   j += ",\"nightBright\":" + String((int)lroundf(difuse.nightBrightness * 100));
@@ -495,6 +501,7 @@ void loop() {
     }
     if (c.what == 'G') { if (c.value) difuse.startGame(t); else difuse.endGame(); }
     if (c.what == 'H') difuse.press(c.value, t);
+    if (c.what == 'K') difuse.stillPlaying(t);
     if (c.what == 'd' && c.value >= 0 && c.value < DISPLAYS) { difuse.cycling = false; difuse.wake(t); difuse.pick((Display)c.value, t); }
     if (c.what == 'a') { difuse.cycling = true; difuse.wake(t); difuse.pick(difuse.display(), t); }
     if (c.what == 'p') difuse.toggle(t);
@@ -518,12 +525,15 @@ void loop() {
   if (changed) { difuse.cycle = newCycle; cycleSent = false; }
   bool drew = drawingSent;
   if (drew) { useDrawing(); drawingSent = false; }
+  bool played = pictureSent;
+  if (played) { memcpy(difuse.picture, newPicture, sizeof newPicture); pictureSent = false; }
   xSemaphoreGive(lock);
   if (changed) {
     char text[220];
     difuse.cycle.write(text, sizeof text);
     prefs.putString("cycle", text);
   }
+  if (played && !difuse.party) difuse.showPicture(t);
   if (drew) {  // drawing puts the drawing on the panel, whatever was there
     saveDrawingAt = t + 3;
     difuse.endGame();

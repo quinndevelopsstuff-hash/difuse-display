@@ -41,7 +41,11 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 .tile[data-d="11"]{order:1}.tile canvas{position:absolute;inset:0}.tile[aria-pressed=true]:after{content:"";position:absolute;inset:0;border:3px solid #fff;border-radius:30px}
 .tile span{position:absolute;left:0;right:0;bottom:0;padding:24px 16px 13px;background:linear-gradient(#0000,#08080ce0 55%)}b{display:block;font-weight:600}.tile small,.set small{display:block;font-size:14px;color:#dcdde5}
 #play{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:72px;padding:12px 22px 12px 20px;margin-bottom:14px;border-radius:28px;background:var(--card);text-align:left}#play small{display:block;font-size:14px;color:#dcdde5}
-#gameShot{width:min(200px,48vw,21vh);border-radius:26px}#gameSay{text-align:center;min-height:23px;margin-bottom:14px}#pads{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}#pads button{height:clamp(56px,10.5vh,110px);border-radius:26px;background:var(--c);opacity:.28;transition:opacity .12s}#pads.on button{opacity:.62}#pads button.lit,#pads.on button:active{opacity:1}
+#gameShot{width:min(200px,48vw,21vh);border-radius:26px}.shot.board{position:relative;width:min(100%,max(180px,calc(100vh - var(--used))));width:min(100%,max(180px,calc(100svh - var(--used) - var(--top) - var(--low))));touch-action:manipulation}.gameSay{text-align:center;min-height:23px;margin-bottom:14px}
+#floodKeys{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}#floodKeys button{height:60px;border-radius:22px;background:var(--c)}#floodKeys button:disabled{opacity:.22}
+.mix{display:grid;grid-template-columns:54px 1fr 84px;align-items:center;gap:10px;min-height:48px}.mix output{text-align:right;font-size:14px;color:var(--dim)}.mix input::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--c) var(--at,50%),#454756 0)}.mix input::-moz-range-track{background:linear-gradient(90deg,var(--c) var(--at,50%),#454756 0)}#mixers{margin-bottom:10px}
+#lightPads{position:absolute;inset:0;display:grid;grid-template:repeat(4,1fr)/repeat(4,1fr)}#lightPads button{background:none;border-radius:20px;outline-offset:-5px}
+#gameSay{text-align:center;min-height:23px;margin-bottom:14px}#pads{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}#pads button{height:clamp(56px,10.5vh,110px);border-radius:26px;background:var(--c);opacity:.28;transition:opacity .12s}#pads.on button{opacity:.62}#pads button.lit,#pads.on button:active{opacity:1}
 .flip{flex:none;height:46px;padding:0 18px;border-radius:28px;font-weight:500}
 .set{min-height:124px;border-radius:28px;background:var(--card);text-align:left;padding:16px;display:flex;flex-direction:column;justify-content:space-between;gap:8px}.set em{font-style:normal;font-size:24px;line-height:1.1;font-weight:500}
 #dial{position:relative;width:min(290px,76vw);aspect-ratio:1;margin:30px auto;display:grid;place-items:center;text-align:center;border-radius:50%;touch-action:none;cursor:pointer;-webkit-user-select:none;user-select:none}#dial svg{position:absolute;inset:0;width:100%;height:100%;stroke-width:16}
@@ -71,7 +75,18 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 <input id="bright" type="range" min="5" max="100" value="70"><div class="dots" id="dots"></div></div>
 </section>
 
-<section class="view" id="displays" hidden><div class="head"><h1 tabindex="-1">Displays</h1><button class="flip" id="cycling2" aria-pressed="false">Cycle</button></div><button id="play"><span><b>Color memory</b><small>Watch the pattern, then repeat it</small></span><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M7 4.500v13l10-6.500z"/></svg></button><div class="grid" id="tiles"></div></section>
+<section class="view" id="displays" hidden><div class="head"><h1 tabindex="-1">Displays</h1><button class="flip" id="cycling2" aria-pressed="false">Cycle</button></div><button id="play"><span><b>Games</b><small>Four to play, with your phone as the controller</small></span><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M7 4.500v13l10-6.500z"/></svg></button><div class="grid" id="tiles"></div></section>
+
+<section class="view" id="d-games" hidden><h1 tabindex="-1" style="margin-bottom:16px">Games</h1><div class="grid" id="games"></div></section>
+
+<section class="view" id="d-flood" hidden><div class="head" style="margin-bottom:12px"><h1 tabindex="-1">Flood</h1><span class="dim" id="floodPar" style="text-align:right"></span></div>
+<div class="shot board" style="--used:404px"><canvas width="480" height="480" aria-hidden="true"></canvas></div><p class="gameSay" id="floodSay" role="status"></p><div id="floodKeys"></div><button class="big white" id="floodNew">New board</button></section>
+
+<section class="view" id="d-match" hidden><div class="head" style="margin-bottom:12px"><h1 tabindex="-1">Color match</h1><span class="dim" id="matchBest" style="text-align:right"></span></div>
+<div class="shot board" style="--used:496px"><canvas width="480" height="480" aria-hidden="true"></canvas></div><p class="gameSay" id="matchSay" role="status"></p><div id="mixers"></div><button class="big white" id="matchGo">Check</button></section>
+
+<section class="view" id="d-lights" hidden><div class="head" style="margin-bottom:12px"><h1 tabindex="-1">Lights out</h1><span class="dim" id="lightsLevel" style="text-align:right"></span></div>
+<div class="shot board" style="--used:330px"><canvas width="480" height="480" aria-hidden="true"></canvas><div id="lightPads"></div></div><p class="gameSay" id="lightsSay" role="status"></p><button class="big white" id="lightsGo">Start over</button></section>
 
 <section class="view" id="d-game" hidden><div class="head" style="margin-bottom:12px"><h1 tabindex="-1">Color memory</h1><span class="dim" id="best" style="text-align:right"></span></div>
 <div class="shot" id="gameShot"><canvas id="c3" width="480" height="480"></canvas></div><p id="gameSay" role="status">Watch Difuse, then repeat the pattern.</p>
@@ -123,13 +138,14 @@ const NAMES=['Clock','WiFi','Orb','Lava lamp','Matrix rain','Fireplace','Ripples
 // ---------- tabs ----------
 let tab='now',open='';
 const BACK='<button class="back"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.500 4 6.500 10l6 6"/></svg>Settings</button>';
-for(const v of document.querySelectorAll('[id^=d-]'))v.insertAdjacentHTML('afterbegin',v.id=='d-game'?BACK.replace('Settings','Displays'):BACK);
-function go(t,d=''){if(open=='game'&&d!='game')stopGame();tab=t;open=d;for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=(d?'d-'+d:t);
+const UP={games:'',game:'games',flood:'games',match:'games',lights:'games'};   // where Back goes from each game
+for(const v of document.querySelectorAll('[id^=d-]'))v.insertAdjacentHTML('afterbegin',BACK.replace('Settings',v.id=='d-games'?'Displays':UP[v.id.slice(2)]!=null?'Games':'Settings'));
+function go(t,d=''){if(open=='game'&&d!='game')stopGame();if(PLAY[open]&&d!=open)quitBoard();tab=t;open=d;for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=(d?'d-'+d:t);
  for(const b of $('nav').children)b.dataset.t==t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  scrollTo(0,0);if(t=='displays')drawTiles();if(t=='draw')loadArt();if(d=='cycle')drawSteps();if(last)show(last)}
 $('nav').onclick=e=>{const t=e.target.dataset.t;if(t){go(t)}};
 document.addEventListener('click',e=>{if(e.target.closest('.back'))history.back()});
-addEventListener('popstate',()=>{if(open=='game'){go('displays');$('play').focus({preventScroll:true})}else if(open){const was=open;go('settings');$('sets').querySelector(`[data-d=${was}]`).focus({preventScroll:true})}});
+addEventListener('popstate',()=>{if(UP[open]!=null){const was=open;go('displays',UP[was]);(was=='games'?$('play'):$('games').querySelector(`[data-d=${was}]`)).focus({preventScroll:true})}else if(open){const was=open;go('settings');$('sets').querySelector(`[data-d=${was}]`).focus({preventScroll:true})}});
 let toastTimer;function toast(s,stay){clearTimeout(toastTimer);$('toast').textContent=s;$('toast').hidden=!s;if(s&&!stay)toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
 // ---------- the picture behind the diffuser ----------
 const small=make(M),sx=small.getContext('2d'),img=sx.createImageData(M,M),kern=new Float32Array(K*K);
@@ -182,7 +198,7 @@ requestAnimationFrame(play);
 const ART=11,PAINTS=[['White',200,190,170],['Red',255,0,0],['Orange',255,60,0],['Yellow',255,150,0],['Green',0,210,20],['Difuse blue',0,140,255],['Blue',0,20,255],['Violet',110,0,255],['Pink',255,20,110],['Eraser',0,0,0]];
 let art=new Uint8Array(768),loaded=false,paint=5,undos=[],pen=null,penAt=null,artDirty=false,sending=false,easelDirty=false;
 // The drawing as the board sends it to the LEDs: brightness first, then the power limit
-function lit(b){const p=Float32Array.from(art,v=>v*b*b),a=p.reduce((s,v)=>s+v,0)/255*.016;return a>.7?p.map(v=>v*.7/a):p}
+function lit(b,from=art){const p=Float32Array.from(from,v=>v*b*b),a=p.reduce((s,v)=>s+v,0)/255*.016;return a>.7?p.map(v=>v*.7/a):p}
 const blank=()=>art.every(v=>!v);
 function drawEasel(){easelDirty=false;draw(lit(Math.max(.6,last?last.bright/100:.7)),$('easel'),$('dots16').getAttribute('aria-pressed')=='true')}
 function artChanged(){thumbs[ART]=null;if(!easelDirty){easelDirty=true;requestAnimationFrame(drawEasel)}$('undo').disabled=!undos.length;$('wipe').disabled=blank()}
@@ -247,7 +263,78 @@ function drawGame(){const g=game,mine=g.state==3,go=playing&&g.state>0&&g.state<
  if($('gameSay').textContent!=s)$('gameSay').textContent=s}
 async function watchGame(){if(playing)return;playing=true;while(playing&&open=='game'){if(!document.hidden)try{const was=game.state+'.'+game.round;game=JSON.parse(await get('/game'));if(game.state+'.'+game.round!=was)tapped=0;drawGame()}catch(e){}await wait(120)}}
 function stopGame(){if(playing&&game.state)send('G',0);playing=false;game.state=0;drawGame()}
-$('play').onclick=()=>{history.pushState(0,'');go('displays','game');document.querySelector('#d-game h1').focus({preventScroll:true});get('/game').then(t=>{game.best=JSON.parse(t).best;drawGame()}).catch(()=>{})};
+// ---------- games that run here on the phone ----------
+// Each one draws its own 16x16 picture. It shows here right away, and the board shows the same thing.
+const PLAY={flood:()=>newFlood(),match:()=>newMatch(),lights:()=>newLights()};
+let board=new Uint8Array(768),seen=new Float32Array(768),boardDirty=false,boardSending=false,boardOn=false,easing=false;
+const spot16=(p,x,y,c)=>p.set(c,(y*N+x)*3),keep=(k,v)=>{try{if(v===undefined)return+localStorage.getItem(k)||0;localStorage.setItem(k,v)}catch(e){return 0}};
+function easeBoard(){const c=PLAY[open]&&document.querySelector('#d-'+open+' canvas');if(!c){easing=false;return}
+ let far=0;for(let i=0;i<768;i++){const d=board[i]-seen[i];seen[i]+=Math.abs(d)<1?d:d*.3;far=Math.max(far,Math.abs(d))}
+ draw(seen.map(v=>v*.55),c);easing=far>=1;if(easing)requestAnimationFrame(easeBoard)}
+async function showBoard(p){board=p;boardOn=true;if(!easing){easing=true;requestAnimationFrame(easeBoard)}boardDirty=true;if(boardSending)return;boardSending=true;
+ while(boardDirty&&boardOn){boardDirty=false;try{await get('/play',{method:'POST',body:board.slice()});await wait(50)}catch(e){boardDirty=true;await wait(500)}}
+ boardSending=false;if(!boardOn)send('G',0)}
+function quitBoard(){clearTimeout(party);if(boardOn){boardOn=false;if(!boardSending)send('G',0)}}
+setInterval(()=>{if(boardOn&&!document.hidden)get('/do?c=K&v=1',{method:'POST'}).catch(()=>{})},8000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&boardOn)showBoard(board)});
+let party=0;function cheer(p){let k=0;clearTimeout(party);const ring=()=>{if(!boardOn)return;const q=p.slice();if(k<9){for(let i=0;i<256;i++){const d=Math.hypot(i%N-7.5,(i>>4)-7.5),v=Math.max(0,1-Math.abs(d-k*1.4)/1.6)*200;for(let c=0;c<3;c++)q[i*3+c]=Math.max(q[i*3+c],v)}k++;party=setTimeout(ring,90)}showBoard(q)};ring()}   // a ring of light sweeps out
+const any=n=>Math.floor(Math.random()*n);
+// Flood: 8x8 tiles, 2x2 LEDs each
+const FLOOD=[['Red',[235,8,8]],['Amber',[255,120,0]],['Green',[0,190,25]],['Blue',[0,60,255]],['Pink',[225,0,150]]],T=8;
+let tilesNow=[],moves=0,parMoves=0;
+function floodTo(g,to){const from=g[0],out=g.slice(),stack=[0],own=new Uint8Array(T*T);own[0]=1;let size=0;   // everything joined to the top left turns this color
+ while(stack.length){const i=stack.pop(),x=i%T,y=i/T|0;size++;out[i]=to;for(const j of[x?i-1:-1,x<T-1?i+1:-1,y?i-T:-1,y<T-1?i+T:-1])if(j>=0&&!own[j]&&(g[j]==from||g[j]==to)&&(g[i]==from||g[j]==to)){own[j]=1;stack.push(j)}}return[out,size]}
+// A good player's score: try every color, keep the 60 most promising boards, repeat
+function solveFlood(g){let set=[[g,0,[]]];for(let n=1;n<40;n++){const next=new Map();for(const[b,,path]of set)for(let c=0;c<5;c++)if(c!=b[0]){const[o]=floodTo(b,c),size=floodTo(o,c)[1],left=new Set(o).size;if(size==T*T)return[...path,c];const key=o.join('');if(!next.has(key))next.set(key,[o,size-left*2,[...path,c]])}set=[...next.values()].sort((a,b)=>b[1]-a[1]).slice(0,60)}return[]}
+const floodPicture=g=>{const p=new Uint8Array(768);for(let i=0;i<256;i++)p.set(FLOOD[g[(i>>5)*T+((i&15)>>1)]][1],i*3);return p};
+function newFlood(){do tilesNow=Array.from({length:T*T},()=>any(5));while(new Set(tilesNow).size<5);moves=0;parMoves=solveFlood(tilesNow).length;drawFlood();showBoard(floodPicture(tilesNow))}
+function drawFlood(){const done=tilesNow.every(c=>c==tilesNow[0]);$('floodPar').textContent=`Par ${parMoves}`;[...$('floodKeys').children].forEach((b,i)=>b.disabled=done||i==tilesNow[0]);
+ $('floodSay').textContent=done?`Filled in ${moves}. `+(moves<parMoves?'You beat par!':moves==parMoves?'Right on par!':`${moves-parMoves} over par.`):moves?`${moves} ${moves==1?'move':'moves'}`:'Spread from the top left corner.'}
+$('floodKeys').innerHTML=FLOOD.map(([n,c],i)=>`<button data-i="${i}" aria-label="${n}" style="--c:rgb(${c.map(v=>Math.round(255*Math.pow(v/255,1/2.2)))})"></button>`).join('');
+function flood(c){if(c==tilesNow[0]||tilesNow.every(x=>x==tilesNow[0]))return;tilesNow=floodTo(tilesNow,c)[0];moves++;drawFlood();const p=floodPicture(tilesNow);tilesNow.every(x=>x==c)?cheer(p):showBoard(p)}
+$('floodKeys').onclick=e=>{if(e.target.dataset.i)flood(+e.target.dataset.i)};$('floodNew').onclick=newFlood;
+document.querySelector('#d-flood canvas').onclick=e=>{const b=e.target.getBoundingClientRect();flood(tilesNow[Math.min(7,(e.clientY-b.top)/b.height*T|0)*T+Math.min(7,(e.clientX-b.left)/b.width*T|0)])};
+// Color match: the top half is the target, the bottom half is your mix
+const lamp=v=>Math.pow(v/100,2.2),MIX=[['Red','#ff5a4d'],['Green','#35d96b'],['Blue','#4d9bff']];let goal=[0,0,0],mixed=[50,50,50],turnNo=0,points=0,checked=false;
+$('mixers').innerHTML=MIX.map(([n,c],i)=>`<div class="mix" style="--c:${c}"><label for="mix${i}">${n}</label><input id="mix${i}" type="range" min="0" max="100" step="5" value="50"><output for="mix${i}"></output></div>`).join('');
+const sliders=[0,1,2].map(i=>$('mix'+i));
+// How different two colors look to an eye, as a distance in the CIELAB color space
+function lab(c){const[r,g,b]=c.map(lamp),f=v=>v>.008856?Math.cbrt(v):7.787*v+16/116,x=f((.4124*r+.3576*g+.1805*b)/.9505),y=f(.2126*r+.7152*g+.0722*b),z=f((.0193*r+.1192*g+.9505*b)/1.089);return[116*y-16,500*(x-y),200*(y-z)]}
+const closeness=(a,b)=>{const p=lab(a),q=lab(b);return Math.round(100*Math.exp(-Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])/40))};
+function matchPicture(){const p=new Uint8Array(768),a=goal.map(v=>lamp(v)*200),b=mixed.map(v=>lamp(v)*200);for(let i=0;i<256;i++)p.set((i>>4)<8?a:b,i*3);return p}
+function newMatch(){turnNo=0;points=0;nextMatch()}
+function nextMatch(){turnNo++;checked=false;const was=goal;do goal=[0,1,2].map(()=>any(21)*5);while(Math.max(...goal)<60||closeness(goal,[50,50,50])>45||closeness(goal,was)>45);mixed=[50,50,50];sliders.forEach(s=>{s.value=50;s.disabled=false;fill(s)});drawMatch();showBoard(matchPicture())}
+function drawMatch(){const best=keep('matchBest');$('matchBest').textContent=best?`Best: ${best}`:'';const got=closeness(goal,mixed);
+ document.querySelectorAll('.mix output').forEach((o,i)=>o.textContent=checked?`${mixed[i]}, was ${goal[i]}`:'');
+ $('matchSay').textContent=!checked?`Color ${turnNo} of 5. Make the bottom match the top.`:turnNo<5?`${got} out of 100. Total ${points}.`:`${got} out of 100. You got ${points} of 500${points>=best?', your best yet!':'.'}`;
+ $('matchGo').textContent=!checked?'Check':turnNo<5?'Next color':'Play again'}
+sliders.forEach((s,i)=>s.oninput=()=>{mixed[i]=+s.value;fill(s);showBoard(matchPicture())});
+$('matchGo').onclick=()=>{if(checked)return turnNo<5?nextMatch():newMatch();checked=true;sliders.forEach(s=>s.disabled=true);const got=closeness(goal,mixed);points+=got;if(turnNo==5&&points>keep('matchBest'))keep('matchBest',points);drawMatch();if(got>=90)cheer(matchPicture())};
+// Lights out: 4x4 lights, each 3x3 LEDs. A tap flips one and its neighbors.
+let lights=0,startLights=0,taps=0,parTaps=0,level=1;
+const flips=i=>[[0,0],[1,0],[-1,0],[0,1],[0,-1]].reduce((m,[a,b])=>{const x=i%4+a,y=(i>>2)+b;return x>=0&&y>=0&&x<4&&y<4?m|1<<y*4+x:m},0),FLIPS=Array.from({length:16},(_,i)=>flips(i));
+// The first row's taps decide the rest, so 16 tries find the shortest answer
+function solveLights(l){let best=null;for(let row=0;row<16;row++){let s=l,set=[];for(let i=0;i<16;i++)if(i<4?row>>i&1:s>>i-4&1){s^=FLIPS[i];set.push(i)}if(!s&&(!best||set.length<best.length))best=set}return best}
+function newLights(){level=Math.max(1,keep('lightsLevel'));dealLights()}
+function dealLights(){const want=Math.min(7,level+1);do{lights=0;const set=new Set();while(set.size<want)set.add(any(16));for(const i of set)lights^=FLIPS[i]}while(!lights||solveLights(lights).length!=want);parTaps=want;startLights=lights;taps=0;drawLights();showBoard(lightsPicture())}
+function lightsPicture(){const p=new Uint8Array(768);for(let i=0;i<256;i++){const x=i&15,y=i>>4;if((x&3)<3&&(y&3)<3)spot16(p,x,y,lights>>(y>>2)*4+(x>>2)&1?[255,120,10]:[3,5,14])}return p}
+function drawLights(){$('lightsLevel').textContent='Level '+level;const n=`${taps} ${taps==1?'tap':'taps'}`;$('lightsSay').textContent=!lights?`All out in ${n}. `+(taps<=parTaps?'Perfect!':`${parTaps} was possible.`):taps?n:`Turn them all off. It takes ${parTaps} taps.`;$('lightsGo').textContent=lights?'Start over':'Next level';
+ [...$('lightPads').children].forEach((b,i)=>b.setAttribute('aria-label',`Row ${(i>>2)+1}, column ${i%4+1}, ${lights>>i&1?'on':'off'}`))}
+$('lightPads').innerHTML='<button></button>'.repeat(16);
+$('lightPads').onclick=e=>{const i=[...$('lightPads').children].indexOf(e.target);if(i<0||!lights)return;lights^=FLIPS[i];taps++;if(!lights)keep('lightsLevel',level+1);drawLights();lights?showBoard(lightsPicture()):cheer(lightsPicture())};
+$('lightsGo').onclick=()=>{if(lights){lights=startLights;taps=0;drawLights();showBoard(lightsPicture())}else{level++;dealLights()}};
+// The list
+const GAMES=[['game','Color memory','Repeat the pattern'],['flood','Flood','Fill it with one color'],['match','Color match','Mix the same color'],['lights','Lights out','Turn them all off']];
+$('games').innerHTML=GAMES.map(([d,n,s])=>`<button class="tile" data-d="${d}"><canvas width="200" height="200"></canvas><span><b>${n}</b><small>${s}</small></span></button>`).join('');
+let listed=false;function drawGames(){if(listed)return;listed=true;const box=(p,x,y,s,c)=>{for(let j=0;j<s;j++)for(let i=0;i<s;i++)spot16(p,x+i,y+j,c)};
+ const a=new Uint8Array(768);[[0,30,75],[70,6,26],[255,122,0],[4,60,12]].forEach((c,i)=>box(a,i%2*8+1,(i>>1)*8+1,6,i==2?c:c.map(v=>v*.5)));
+ const f=floodPicture([0,0,0,3,1,1,4,2, 0,0,0,0,3,1,4,4, 2,0,0,0,0,3,3,1, 2,2,4,0,0,0,1,1, 1,2,4,4,0,3,2,2, 1,1,3,4,2,2,2,0, 4,1,3,3,1,4,0,0, 4,4,2,3,3,4,4,1]);
+ const m=new Uint8Array(768);for(let i=0;i<256;i++)m.set(i>>4<7?[200,60,8]:[190,90,60],i*3);
+ const l=new Uint8Array(768);for(let i=0;i<16;i++)box(l,i%4*4,(i>>2)*4,3,0x04e4>>i&1?[255,120,10]:[3,5,14]);
+ [a,f,m,l].forEach((p,i)=>draw(Float32Array.from(p,v=>v*.55),$('games').children[i].firstChild))}
+$('play').onclick=()=>{history.pushState(0,'');go('displays','games');drawGames();document.querySelector('#d-games h1').focus({preventScroll:true})};
+$('games').onclick=e=>{const b=e.target.closest('.tile');if(!b)return;const d=b.dataset.d;history.pushState(0,'');go('displays',d);document.querySelector('#d-'+d+' h1').focus({preventScroll:true});
+ if(PLAY[d]){seen.fill(0);PLAY[d]()}else get('/game').then(t=>{game.best=JSON.parse(t).best;drawGame()}).catch(()=>{})};
 $('gameGo').onclick=async()=>{if(playing&&game.state>0&&game.state<5)return stopGame();playing=false;game={...game,state:1,round:0};tapped=0;try{await get('/do?c=G&v=1',{method:'POST'});await wait(120)}catch(e){return}watchGame()};
 pads.forEach((b,i)=>b.onpointerdown=()=>tap(i));$('pads').onclick=e=>{if(!e.detail){const i=pads.indexOf(e.target);if(i>=0)tap(i)}};   // detail is 0 when it's the keyboard
 function tap(i){if(!playing||game.state!=3||tapped>=game.round)return;tapped++;pads[i].classList.add('lit');setTimeout(()=>pads[i].classList.remove('lit'),180);drawGame();busy=busy.then(()=>get('/do?c=H&v='+i,{method:'POST'})).catch(()=>{})}
@@ -286,7 +373,7 @@ function info(s){switch(s.display){
  case 11:return blank()?'Nothing yet. Open the Draw tab.':'Made by you';case 12:return'Steel wool and a 9 volt';case 13:return'Always a new game';case 14:return'Gas spiraling in';case 15:return'A star in its nebula';case 16:return'Up and away';case 17:return'Finding their rhythm';case 18:return'Pouring'}return''}
 const write=(id,v)=>{const e=$(id);if(document.activeElement!==e)e.value=v};
 function show(s,mine){last=s;const run=s.mode==2;
- const[t,i]=s.party?['Happy New Year',String(new Date().getFullYear())]:s.game?['Color memory','Round '+Math.max(1,s.game-1)]:s.test?['Panel test','What the real panel should show']:s.mode==0?['Asleep','Tap the panel to wake it']:s.mode==1?['Waking','Starting up']:s.mode==3?['Good night','Powering down']:s.timerShown?['Focus',s.timer>0?left(s.timer)+' left':'Time is up']:[NAMES[s.display],info(s)];
+ const[t,i]=s.party?['Happy New Year',String(new Date().getFullYear())]:s.game==200?['Playing','A game from a phone']:s.game?['Color memory','Round '+Math.max(1,s.game-1)]:s.test?['Panel test','What the real panel should show']:s.mode==0?['Asleep','Tap the panel to wake it']:s.mode==1?['Waking','Starting up']:s.mode==3?['Good night','Powering down']:s.timerShown?['Focus',s.timer>0?left(s.timer)+' left':'Time is up']:[NAMES[s.display],info(s)];
  if($('title').textContent!=t)$('title').textContent=t;if($('say').textContent!=i)$('say').textContent=i;
  for(const b of[$('cycling'),$('cycling2')])b.setAttribute('aria-pressed',!!s.cycling);$('cycling2').textContent=s.cycling?'Cycling':'Cycle';
  COLORS.forEach((c,i)=>$('dots').children[i].setAttribute('aria-pressed',c[2]<0?s.sat<6:s.sat>94&&Math.abs(s.hue-c[2])<3));
