@@ -10,7 +10,7 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, DISPLAYS };
 constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
 enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE };
 enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
@@ -21,7 +21,7 @@ struct Cycle {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
     {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30},
     {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30},
-    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}};
+    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -234,6 +234,7 @@ class Difuse {
       if (fade[BLACK_HOLE] > 0) drawBlackHole(t, dt, fade[BLACK_HOLE] * clamp01(level.core));
       if (fade[NOVA] > 0) drawNova(t, dt, fade[NOVA] * clamp01(level.core)); else novaAge = -1;
       if (fade[FIREFLIES] > 0) drawFireflies(t, dt, fade[FIREFLIES] * clamp01(level.core)); else swarmAge = -1;
+      if (fade[EYES] > 0) drawEyes(dt, fade[EYES] * clamp01(level.core)); else eyesAge = -1;
       if (fade[SAND] > 0) drawSand(t, dt, fade[SAND] * clamp01(level.core));
       if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));
     }
@@ -788,6 +789,49 @@ class Difuse {
   static constexpr int FLIES = 14;
   struct Fly { float phase, pace, x, y, drift; } flies[FLIES] = {};
   float swarmAge = -1, together = 0;
+
+  // Two robot eyes and no mouth. They dart around, blink, and now and then change mood.
+  enum Mood { CALM, HAPPY, CURIOUS, SLEEPY, SURPRISED, MOODS };
+  float eyesAge = -1, lookX = 0, lookY = 0, goalX = 0, goalY = 0, lookIn = 0, blinkIn = 0, blinkAge = 9, moodIn = 0, feel[MOODS] = {};
+  int mood = CALM;
+  void drawEyes(float dt, float f) {
+    if (eyesAge < 0) { lookX = lookY = goalX = goalY = 0; lookIn = 1.6f; blinkIn = 1.1f; blinkAge = 9; mood = CALM; moodIn = 7; memset(feel, 0, sizeof feel); eyesAge = 0; }
+    eyesAge += dt;
+    if ((lookIn -= dt) <= 0) {  // pick a new spot, often back at you
+      float x = goalX;
+      if (mood == SURPRISED || roll() < 0.3f) goalX = goalY = 0;
+      else { goalX = roll() * 2 - 1; goalY = (roll() * 2 - 1) * 0.85f; }
+      lookIn = mood == SLEEPY ? 2 + 2 * roll() : 0.5f + 2.2f * roll() * roll() + 0.4f * roll();
+      if (fabsf(goalX - x) > 0.9f && roll() < 0.6f) blinkIn = 0;  // big moves usually come with a blink
+    }
+    if ((blinkIn -= dt) <= 0) { blinkAge = 0; blinkIn = roll() < 0.18f ? 0.32f : 1.8f + 4 * roll(); }
+    blinkAge += dt;
+    if ((moodIn -= dt) <= 0) {
+      if (mood == CALM) { mood = 1 + (int)(roll() * 3.99f); moodIn = mood == SURPRISED ? 1.3f : 3 + 2 * roll(); if (mood == SURPRISED) lookIn = 0; }
+      else { mood = CALM; moodIn = 4 + 6 * roll(); }
+    }
+    for (int m = 1; m < MOODS; m++) feel[m] += ((m == mood) - feel[m]) * (1 - expf(-dt * (m == SLEEPY ? 2.5f : 11)));
+    float quick = 1 - expf(-dt * (mood == SLEEPY ? 5 : 17));
+    lookX += (goalX - lookX) * quick; lookY += (goalY - lookY) * quick;
+
+    float open = blinkAge < 0.09f ? 1 - blinkAge / 0.09f : ease((blinkAge - 0.12f) / 0.16f);
+    open *= ease((eyesAge - 0.4f) / 0.5f) * (1 - 0.6f * feel[SLEEPY]);
+    for (int side = -1; side <= 1; side += 2) {
+      float near = 1 + 0.13f * side * lookX;  // the eye on the side it looks toward gets bigger
+      float wide = 2.35f * near * (1 + 0.08f * feel[SURPRISED]), tall = 3.7f * near * (1 + 0.17f * feel[SURPRISED] - 0.12f * feel[HAPPY]);
+      tall *= 1 + feel[CURIOUS] * (side * (goalX < 0 ? -1 : 1) > 0 ? 0.12f : -0.3f);
+      float x = 7.5f + side * 3.75f + 1.5f * lookX, y = 7.5f + 2.6f * lookY + 1.2f * feel[SLEEPY] + tall * (1 - open) * 0.25f;
+      tall = fmaxf(0.55f, tall * open);
+      float round = fminf(wide, tall) * 0.9f, floor_ = y + tall + 3.4f - feel[HAPPY] * (tall * 1.05f + 0.9f);
+      for (int i = 0; i < PIXELS; i++) {
+        float px = i % N - x, py = i / N - y, qx = fabsf(px) - wide + round, qy = fabsf(py) - tall + round;
+        float d = hypotf(fmaxf(qx, 0), fmaxf(qy, 0)) + fminf(fmaxf(qx, qy), 0) - round;
+        float v = clamp01(0.5f - d);
+        if (feel[HAPPY] > 0.01f) v *= clamp01(0.5f + hypotf(px, i / N - floor_) - 3.4f);  // a cheek pushes up from below
+        if (v > 0) add(i, f * v * 0.09f, f * v * 0.09f, f * v);
+      }
+    }
+  }
 
   void drawFireflies(double t, float dt, float f) {
     if (swarmAge < 0 || together > 11) {

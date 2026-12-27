@@ -28,6 +28,10 @@ In the Draw tab, tap Photos to add up to six. Your phone shrinks each one to 16x
 
 In the Draw tab, tap Text to show a message of up to 60 letters, numbers and punctuation marks. A short one, like 44 or Hi, stands still and grows to nearly fill the panel. A longer one scrolls.
 
+## Eyes
+
+Two robot eyes that look around, blink, and now and then get happy, curious, sleepy or surprised. They use the color you pick.
+
 ## Pi core
 
 This display spins faster and turns from blue to red as a Raspberry Pi works harder. On the Pi, run this once:
