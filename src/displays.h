@@ -97,6 +97,33 @@ struct Net {            // one WiFi network, drawn as a blob
 
 inline float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 inline float ease(float v) { v = clamp01(v); return v * v * (3 - 2 * v); }
+
+// How much of a robot eye covers a light px, py from its middle. Happy pushes a cheek up from below.
+inline float eyeAt(float px, float py, float wide, float tall, float happy) {
+  float round = fminf(wide, tall) * 0.9f, qx = fabsf(px) - wide + round, qy = fabsf(py) - tall + round;
+  float v = clamp01(0.5f - (hypotf(fmaxf(qx, 0), fmaxf(qy, 0)) + fminf(fmaxf(qx, qy), 0) - round));
+  if (happy > 0.01f) v *= clamp01(hypotf(px, py - tall - 3.4f + happy * (tall * 1.05f + 0.9f)) - 2.9f);
+  return v;
+}
+
+// The updating screen: the eyes follow the end of a bar as it fills, then smile. done is 0 to 1.
+// It keeps nothing between pictures, because the update draws it from its own task.
+inline void drawUpdate(uint8_t* out, float done, double t, float bright) {
+  float scale = 255 * bright * bright, happy = done >= 1 ? 1 : 0, look = happy ? 0 : done * 2 - 1;
+  float b = fmodf((float)t, 3.4f), open = happy ? 1 : b < 0.1f ? 1 - b / 0.1f : ease((b - 0.12f) / 0.16f);
+  for (int i = 0; i < PIXELS; i++) {
+    float x = i % N, y = i / N, eyes = 0;
+    for (int side = -1; side <= 1; side += 2) {
+      float near = 1 + 0.12f * side * look, tall = fmaxf(0.55f, 3 * near * open);
+      eyes += eyeAt(x - 7.5f - side * 3.6f - 1.3f * look, y - (happy ? 6.2f : 5.4f), 2.1f * near, tall, happy);
+    }
+    float bar = y == 12 || y == 13 ? (x >= 2 && x <= 13 ? 1 : 0) : 0, full = bar * clamp01(done * 12 - (x - 2));
+    float white = 0.09f * eyes + 0.75f * full, blue = fmaxf(eyes, fmaxf(full, 0.13f * bar));
+    out[i * 3] = clamp01(white) * scale;
+    out[i * 3 + 1] = clamp01(fmaxf(white, blue * 0.59f)) * scale;
+    out[i * 3 + 2] = clamp01(blue) * scale;
+  }
+}
 // Sine of a clock that runs for months: wrap as a double first, or it gets jerky.
 inline float wave(double t, double speed, double phase = 0) { return sinf((float)fmod(t * speed + phase, 2 * M_PI)); }
 inline float blob(float x, float y, float cx, float cy, float w) {
@@ -822,12 +849,8 @@ class Difuse {
       tall *= 1 + feel[CURIOUS] * (side * (goalX < 0 ? -1 : 1) > 0 ? 0.12f : -0.3f);
       float x = 7.5f + side * 3.75f + 1.5f * lookX, y = 7.5f + 2.6f * lookY + 1.2f * feel[SLEEPY] + tall * (1 - open) * 0.25f;
       tall = fmaxf(0.55f, tall * open);
-      float round = fminf(wide, tall) * 0.9f, floor_ = y + tall + 3.4f - feel[HAPPY] * (tall * 1.05f + 0.9f);
       for (int i = 0; i < PIXELS; i++) {
-        float px = i % N - x, py = i / N - y, qx = fabsf(px) - wide + round, qy = fabsf(py) - tall + round;
-        float d = hypotf(fmaxf(qx, 0), fmaxf(qy, 0)) + fminf(fmaxf(qx, qy), 0) - round;
-        float v = clamp01(0.5f - d);
-        if (feel[HAPPY] > 0.01f) v *= clamp01(0.5f + hypotf(px, i / N - floor_) - 3.4f);  // a cheek pushes up from below
+        float v = eyeAt(i % N - x, i / N - y, wide, tall, feel[HAPPY]);
         if (v > 0) add(i, f * v * 0.09f, f * v * 0.09f, f * v);
       }
     }

@@ -91,6 +91,15 @@ class Panel {
     return rmt_transmit(tx, encoder, wire, sizeof wire, &once) == ESP_OK;
   }
 
+  // Waits for the last picture, then for this one to get there
+  void showNow(const uint8_t* rgb) {
+    if (!ready) return;
+    rmt_tx_wait_all_done(tx, 20);
+    show(rgb);
+    rmt_tx_wait_all_done(tx, 20);
+    delay(1);  // the pause that makes the LEDs show it
+  }
+
  private:
   rmt_channel_handle_t tx = nullptr;
   rmt_encoder_handle_t encoder = nullptr;

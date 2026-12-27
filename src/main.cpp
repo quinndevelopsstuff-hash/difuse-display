@@ -1,4 +1,4 @@
-// Difuse, version 0.16: a 16x16 desk light with 21 displays, including your own drawing, photos and text, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Difuse, version 0.20: a 16x16 desk light with 22 displays, including robot eyes and your own drawing, photos and text, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -8,6 +8,7 @@
 #include <atomic>
 #include <esp_http_server.h>
 #include <esp_ota_ops.h>
+#include <Update.h>
 #include <esp_random.h>
 #include <esp_wifi.h>
 #include <lwip/sockets.h>
@@ -25,7 +26,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.19";
+const char* VERSION_NAME = "0.20";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -116,13 +117,30 @@ struct HomeLight : Service::LightBulb {
 };
 
 // While an update comes in, the radio should do nothing else
-std::atomic<uint32_t> updateStarted{0};
-void onHomeStatus(HS_STATUS status) { if (status == HS_OTA_STARTED) updateStarted = millis() | 1; }
-bool updating() { uint32_t at = updateStarted; return at && millis() - at < 120000; }
+std::atomic<uint32_t> updateMoved{0};  // when the update last got further
+std::atomic<int> updateDone{0};        // out of 1000
+void onHomeStatus(HS_STATUS status) { if (status == HS_OTA_STARTED) { updateDone = 0; updateMoved = millis() | 1; } }
+bool updating() { uint32_t at = updateMoved; return at && millis() - at < 20000; }
+float updateBright() { return fmaxf(0.3f, difuse.night ? fminf(difuse.brightness, difuse.nightBrightness) : difuse.brightness); }
+
+// Saving a piece of the update pauses the whole board for a moment, which would scramble a picture on its way to
+// the LEDs. The update calls this between two pieces, so the picture gets there whole. The LEDs then hold it,
+// even through the restart at the end.
+void onUpdateMoved(size_t got, size_t size) {
+  static uint8_t picture[PIXELS * 3];
+  static uint32_t drawnAt = 0;
+  updateDone = size ? (int)(got * 1000.0f / size) : 0;
+  updateMoved = millis() | 1;
+  if (!panelOn || (got < size && millis() - drawnAt < 60)) return;
+  drawnAt = millis();
+  drawUpdate(picture, updateDone / 1000.0f, seconds(), updateBright());
+  panel.showNow(picture);
+}
 
 void startHome() {
   homeSpan.enableOTA(OTA_HASH);  // WiFi updates, with a password. The board only knows its hash.
   homeSpan.setStatusCallback(onHomeStatus);
+  Update.onProgress(onUpdateMoved);
   homeSpan.setSketchVersion(VERSION_NAME);
   homeSpan.setPortNum(HOME_PORT);
   homeSpan.setHostNameSuffix("");  // plain difuse.local
@@ -465,7 +483,7 @@ void shareStatus(bool timeKnown) {
   snprintf(textColor, sizeof textColor, "%02x%02x%02x", difuse.textColor[0], difuse.textColor[1], difuse.textColor[2]);
   j += ",\"text\":" + quoted(difuse.text) + ",\"textColor\":" + quoted(textColor);
   j += ",\"photos\":" + String(difuse.photoCount) + ",\"address\":" + String(difuse.greeting ? 1 : 0);
-  j += ",\"night\":" + String(nightMode ? 1 : 0);
+  j += ",\"night\":" + String(nightMode ? 1 : 0) + ",\"updating\":" + String(updating() ? updateDone / 10 : -1);
   j += ",\"nightNow\":" + String(difuse.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
   j += ",\"nightBright\":" + String((int)lroundf(difuse.nightBrightness * 100));
   j += ",\"piKnown\":" + String(difuse.piKnown ? "true" : "false") + ",\"piLoad\":" + String(piLoad.load()) + ",\"piTemp\":" + String(piTemp.load());
@@ -750,11 +768,12 @@ void loop() {
   Frame& f = frames[made % KEPT];
   f.ms = (uint32_t)(t * 1000) + 1;
   static uint8_t picture[PIXELS * 3];
-  if (t < testUntil && !difuse.party) drawTest(picture); else memcpy(picture, difuse.out, sizeof picture);
+  if (updating()) drawUpdate(picture, updateDone / 1000.0f, t, updateBright());  // for the page
+  else if (t < testUntil && !difuse.party) drawTest(picture); else memcpy(picture, difuse.out, sizeof picture);
   memcpy(f.pixels, picture, sizeof f.pixels);
   made++;
   xSemaphoreGive(lock);
-  panel.show(panelOn && !updating() ? picture : nullptr);
+  if (!updating()) panel.show(panelOn ? picture : nullptr);  // during one, onUpdateMoved does it
   static uint32_t counted = 0;
   static double countedAt = 0;
   if (t - countedAt >= 1) { boardFps = lround((made - counted) / (t - countedAt)); counted = made; countedAt = t; }

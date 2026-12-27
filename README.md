@@ -32,6 +32,10 @@ In the Draw tab, tap Text to show a message of up to 60 letters, numbers and pun
 
 Two robot eyes that look around, blink, and now and then get happy, curious, sleepy or surprised. They use the color you pick.
 
+## Updating
+
+While an update comes in over WiFi, two eyes watch a bar fill up, then smile. The new version starts a moment later.
+
 ## Pi core
 
 This display spins faster and turns from blue to red as a Raspberry Pi works harder. On the Pi, run this once:
