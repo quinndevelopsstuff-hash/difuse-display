@@ -9,8 +9,8 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, DISPLAYS };
-constexpr int MAX_PHOTOS = 6;
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, DISPLAYS };
+constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
 enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE };
 enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
 
@@ -20,7 +20,7 @@ struct Cycle {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
     {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30},
     {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30},
-    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}};
+    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -51,6 +51,40 @@ struct Cycle {
     return display;
   }
   int first() const { for (auto& s : steps) if (s.on) return s.display; return CLOCK; }
+};
+
+// The letters: 5 wide and 7 tall, from space to ~, one byte per column with the top row in the lowest bit
+static const uint8_t LETTERS[95][5] = {
+  {0,0,0,0,0},{0,0,0x5f,0,0},{0,7,0,7,0},{0x14,0x7f,0x14,0x7f,0x14},{0x24,0x2a,0x7f,0x2a,0x12},{0x23,0x13,8,0x64,0x62},{0x36,0x49,0x55,0x22,0x50},{0,5,3,0,0},
+  {0,0x1c,0x22,0x41,0},{0,0x41,0x22,0x1c,0},{0x14,8,0x3e,8,0x14},{8,8,0x3e,8,8},{0,0x50,0x30,0,0},{8,8,8,8,8},{0,0,0x40,0,0},{0x20,0x10,8,4,2},
+  {0x3e,0x51,0x49,0x45,0x3e},{0,0x42,0x7f,0x40,0},{0x42,0x61,0x51,0x49,0x46},{0x21,0x41,0x45,0x4b,0x31},{0x18,0x14,0x12,0x7f,0x10},{0x27,0x45,0x45,0x45,0x39},{0x3c,0x4a,0x49,0x49,0x30},{1,0x71,9,5,3},{0x36,0x49,0x49,0x49,0x36},{6,0x49,0x49,0x29,0x1e},
+  {0,0,0x24,0,0},{0,0x40,0x34,0,0},{8,0x14,0x22,0x41,0},{0x14,0x14,0x14,0x14,0x14},{0,0x41,0x22,0x14,8},{2,1,0x51,9,6},{0x32,0x49,0x79,0x41,0x3e},
+  {0x7e,0x11,0x11,0x11,0x7e},{0x7f,0x49,0x49,0x49,0x36},{0x3e,0x41,0x41,0x41,0x22},{0x7f,0x41,0x41,0x22,0x1c},{0x7f,0x49,0x49,0x49,0x41},{0x7f,9,9,9,1},{0x3e,0x41,0x49,0x49,0x7a},{0x7f,8,8,8,0x7f},{0,0x41,0x7f,0x41,0},
+  {0x20,0x40,0x41,0x3f,1},{0x7f,8,0x14,0x22,0x41},{0x7f,0x40,0x40,0x40,0x40},{0x7f,2,0xc,2,0x7f},{0x7f,4,8,0x10,0x7f},{0x3e,0x41,0x41,0x41,0x3e},{0x7f,9,9,9,6},{0x3e,0x41,0x51,0x21,0x5e},{0x7f,9,0x19,0x29,0x46},{0x46,0x49,0x49,0x49,0x31},
+  {1,1,0x7f,1,1},{0x3f,0x40,0x40,0x40,0x3f},{0x1f,0x20,0x40,0x20,0x1f},{0x3f,0x40,0x38,0x40,0x3f},{0x63,0x14,8,0x14,0x63},{7,8,0x70,8,7},{0x61,0x51,0x49,0x45,0x43},
+  {0,0x7f,0x41,0x41,0},{2,4,8,0x10,0x20},{0,0x41,0x41,0x7f,0},{4,2,1,2,4},{0x40,0x40,0x40,0x40,0x40},{0,1,2,4,0},
+  {0x20,0x54,0x54,0x54,0x78},{0x7f,0x48,0x44,0x44,0x38},{0x38,0x44,0x44,0x44,0x20},{0x38,0x44,0x44,0x48,0x7f},{0x38,0x54,0x54,0x54,0x18},{4,0x7e,5,1,0},{0xc,0x52,0x52,0x52,0x3e},{0x7f,8,4,4,0x78},{0,0,0x7d,0,0},{0x20,0x40,0x44,0x3d,0},
+  {0x7f,0x10,0x28,0x44,0},{0,0,0x7f,0,0},{0x7c,4,0x18,4,0x78},{0x7c,8,4,4,0x78},{0x38,0x44,0x44,0x44,0x38},{0x7c,0x14,0x14,0x14,8},{8,0x14,0x14,0x18,0x7c},{0x7c,8,4,4,8},{0x48,0x54,0x54,0x54,0x20},
+  {4,0x3f,0x44,0x40,0x20},{0x3c,0x40,0x40,0x20,0x7c},{0x1c,0x20,0x40,0x20,0x1c},{0x3c,0x40,0x30,0x40,0x3c},{0x44,0x28,0x10,0x28,0x44},{0xc,0x50,0x50,0x50,0x3c},{0x44,0x64,0x54,0x4c,0x44},
+  {0,8,0x36,0x41,0},{0,0,0x7f,0,0},{0,0x41,0x36,8,0},{8,4,8,0x10,8}};
+
+// A line of text as columns of lights, with one dark column between letters
+struct Line {
+  uint8_t column[MAX_TEXT * 6] = {};
+  int columns = 0;
+  void set(const char* text) {
+    columns = 0;
+    for (int n = 0; text[n] && n < MAX_TEXT; n++) {
+      if (text[n] < ' ' || text[n] > '~') continue;
+      const uint8_t* l = LETTERS[text[n] - ' '];
+      int from = 0, to = 4;
+      while (from < to && !l[from]) from++;
+      while (to > from && !l[to]) to--;
+      if (text[n] == ' ') to = from + 1;
+      for (int i = from; i <= to; i++) column[columns++] = l[i];
+      column[columns++] = 0;
+    }
+  }
 };
 
 struct Net {            // one WiFi network, drawn as a blob
@@ -91,6 +125,10 @@ class Difuse {
   uint8_t photos[MAX_PHOTOS][PIXELS * 3] = {};
   int photoCount = 0;
   void showPhoto(int i, double t) { photoAt = photoCount ? i % photoCount : 0; photoFrom = t; }
+  // A message from the page, up to 60 letters, in its own color
+  char text[MAX_TEXT + 1] = "";
+  uint8_t textColor[3] = {0, 140, 255};
+  void setText(const char* words) { strncpy(text, words, MAX_TEXT); text[MAX_TEXT] = 0; message.set(text); textScroll = 0; }
   bool greeting = false;              // scrolls difuse.local, for someone who hasn't found the page yet
   Cycle cycle;
   bool cycling = true;
@@ -99,6 +137,7 @@ class Difuse {
 
   Difuse() {
     memset(out, 0, sizeof out);
+    address.set("difuse.local");
     for (int i = 0; i < PIXELS; i++) {
       float a = i % N - 7.5f, b = i / N - 7.5f;
       radius[i] = sqrtf(a * a + b * b);
@@ -160,7 +199,8 @@ class Difuse {
 
     if (mode_ == RUNNING && cycling && !timing) {
       const Cycle::Step& now = cycle.steps[cycle.find(current)];
-      if (!now.on || t - shownAt > now.seconds || (current == PI_CORE && !piKnown) || (current == DRAWING && !drawn) || (current == PHOTOS && !photoCount)) next(t);
+      bool midway = current == TEXT && message.columns && textScroll > 1;  // let the message finish
+      if (!now.on || (t - shownAt > now.seconds && !midway) || (current == TEXT && !message.columns) || (current == PI_CORE && !piKnown) || (current == DRAWING && !drawn) || (current == PHOTOS && !photoCount)) next(t);
     }
     if (mode_ == BOOTING || mode_ == RUNNING)
       for (int d = 0; d < DISPLAYS; d++) {
@@ -185,6 +225,7 @@ class Difuse {
       if (fade[MOON] > 0) drawMoon(t, fade[MOON] * clamp01(level.core));
       if (fade[DRAWING] > 0) drawDrawing(fade[DRAWING] * clamp01(level.core));
       if (fade[PHOTOS] > 0) drawPhotos(t, dt, fade[PHOTOS] * clamp01(level.core)); else photoFrom = t;
+      if (fade[TEXT] > 0) drawLine(message, textScroll, dt, fade[TEXT] * clamp01(level.core), true); else textScroll = 0;
       if (fade[EMBER] > 0) drawEmber(dt, fade[EMBER] * clamp01(level.core));
       if (fade[LIFE] > 0) drawLife(dt, fade[LIFE] * clamp01(level.core));
       if (fade[BLACK_HOLE] > 0) drawBlackHole(t, dt, fade[BLACK_HOLE] * clamp01(level.core));
@@ -198,7 +239,7 @@ class Difuse {
     bool greets = greeting && mode_ == RUNNING && game == NO_GAME && !timing;
     if (greets && greetFade <= 0) scroll = 0;
     greetFade = clamp01(greetFade + (greets ? dt : -dt) / 0.8f);
-    if (greetFade > 0) { cover(greetFade); bursts *= 1 - greetFade; drawAddress(dt, greetFade); }
+    if (greetFade > 0) { cover(greetFade); bursts *= 1 - greetFade; drawLine(address, scroll, dt, greetFade, false); }
     if (game != NO_GAME) stepGame(t);
     gameFade = clamp01(gameFade + (game != NO_GAME ? dt : -dt) / 0.5f);
     if (gameFade > 0) { cover(gameFade); bursts *= 1 - gameFade; drawGame(t, gameFade); }
@@ -900,27 +941,20 @@ class Difuse {
   }
 
   // The page's address. A QR code can't work here: the smallest one a phone reads is 21 squares wide, plus a border.
-  float greetFade = 0, scroll = 0;
-  void drawAddress(float dt, float f) {
-    // Letters are 5 wide and 7 tall, one byte per column with the top row in the lowest bit
-    struct Letter { uint8_t width, columns[5]; };
-    static const Letter WORD[] = {
-      {5, {0x38, 0x44, 0x44, 0x44, 0x7f}}, {1, {0x7d}}, {4, {0x04, 0x7e, 0x05, 0x01}}, {5, {0x3c, 0x40, 0x40, 0x40, 0x7c}},
-      {5, {0x48, 0x54, 0x54, 0x54, 0x24}}, {5, {0x38, 0x54, 0x54, 0x54, 0x18}}, {1, {0x40}}, {1, {0x7f}},
-      {5, {0x38, 0x44, 0x44, 0x44, 0x38}}, {4, {0x38, 0x44, 0x44, 0x44}}, {5, {0x20, 0x54, 0x54, 0x54, 0x78}}, {1, {0x7f}}};
-    static uint8_t column[80];
-    static int columns = 0;
-    if (!columns) for (auto& l : WORD) { for (int i = 0; i < l.width; i++) column[columns++] = l.columns[i]; columns++; }
-    scroll += dt * 5;
-    if (scroll > columns + N + 4) scroll = 0;
-    float at = scroll - N;                  // which column sits at the left edge
+  Line address, message;
+  float greetFade = 0, scroll = 0, textScroll = 0;
+  void drawLine(const Line& line, float& moved, float dt, float f, bool own) {
+    moved += dt * 5;  // lights a second
+    if (moved > line.columns + N + 4) moved = 0;
+    float at = moved - N;                   // which column sits at the left edge
     int whole = (int)floorf(at);
     float part = at - whole;
-    auto on = [&](int x, int y) { return x >= 0 && x < columns && y >= 0 && y < 7 && column[x] >> y & 1; };
+    auto on = [&](int x, int y) { return x >= 0 && x < line.columns && y >= 0 && y < 7 && line.column[x] >> y & 1; };
     for (int i = 0; i < PIXELS; i++) {
       int x = i % N + whole, y = i / N - 4;
       float v = f * (on(x, y) * (1 - part) + on(x + 1, y) * part);
-      add(i, 0.25f * v, 0.65f * v, v);
+      if (own) addPlain(i, v * textColor[0] / 255, v * textColor[1] / 255, v * textColor[2] / 255);
+      else add(i, 0.25f * v, 0.65f * v, v);
     }
   }
 

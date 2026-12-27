@@ -1,6 +1,6 @@
 # Difuse
 
-A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on a Waveshare ESP32-S3-Zero, with a web page at `http://difuse.local`, Apple Home, and updates over WiFi. It has twenty displays, one you can draw on, one for your photos, a focus timer and night mode.
+A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on a Waveshare ESP32-S3-Zero, with a web page at `http://difuse.local`, Apple Home, and updates over WiFi. It has 21 displays, including your own drawing, photos and text, a focus timer and night mode.
 
 ## Update it
 
@@ -19,6 +19,10 @@ The first time it joins WiFi, Difuse scrolls `difuse.local` across the panel unt
 ## Photos
 
 In the Draw tab, tap Photos to add up to six. Your phone shrinks each one to 16x16 and sends only that, so the photo itself never leaves the phone.
+
+## Text
+
+In the Draw tab, tap Text to scroll a message of up to 60 letters, numbers and punctuation marks.
 
 ## Pi core
 

@@ -1,4 +1,4 @@
-// Difuse, version 0.14: a 16x16 desk light with twenty displays, one you can draw on, one for your photos, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Difuse, version 0.15: a 16x16 desk light with 21 displays, including your own drawing, photos and text, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -24,7 +24,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.14";
+const char* VERSION_NAME = "0.15";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -56,6 +56,9 @@ bool pictureSent = false;
 uint8_t newPhotos[MAX_PHOTOS][PIXELS * 3] = {};  // all the photos, whenever the page changes them
 int newPhotoCount = 0, newPhotoShown = 0;
 bool photosSent = false;
+char newText[MAX_TEXT + 1] = "";      // a message to scroll
+uint8_t newTextColor[3] = {0, 140, 255};
+bool textSent = false;
 std::atomic<bool> pageOpened{false};  // someone found the page
 // The game, for the page to follow closely: state, round, how many are right so far, best
 std::atomic<int> gameNow[4] = {{0}, {0}, {0}, {0}};
@@ -368,6 +371,25 @@ esp_err_t sendPhotos(httpd_req_t* r) {
   httpd_resp_set_hdr(r, "Cache-Control", "no-store");
   return httpd_resp_send(r, (const char*)photos, size);
 }
+esp_err_t takeText(httpd_req_t* r) {  // POST /text?c=008cff with the message as the body. An empty one clears it.
+  char query[20], c[8], *end, words[MAX_TEXT + 1] = "";
+  if (httpd_req_get_url_query_str(r, query, sizeof query) != ESP_OK || httpd_query_key_value(query, "c", c, sizeof c) != ESP_OK)
+    return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Missing color");
+  uint32_t color = strtoul(c, &end, 16);
+  if (strlen(c) != 6 || *end || r->content_len > MAX_TEXT) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Up to 60 letters, and a color like 008cff");
+  for (size_t got = 0; got < r->content_len;) {
+    int n = httpd_req_recv(r, words + got, r->content_len - got);
+    if (n <= 0) return ESP_FAIL;
+    got += n;
+  }
+  for (char* p = words; *p; p++) if (*p < ' ' || *p > '~') *p = '?';
+  xSemaphoreTake(lock, portMAX_DELAY);
+  memcpy(newText, words, sizeof newText);
+  for (int i = 0; i < 3; i++) newTextColor[i] = color >> (16 - 8 * i);
+  textSent = true;
+  xSemaphoreGive(lock);
+  return httpd_resp_send(r, "ok", 2);
+}
 esp_err_t sendGame(httpd_req_t* r) {
   char text[80];
   snprintf(text, sizeof text, "{\"state\":%d,\"round\":%d,\"got\":%d,\"best\":%d}", gameNow[0].load(), gameNow[1].load(), gameNow[2].load(), gameNow[3].load());
@@ -378,7 +400,7 @@ esp_err_t sendGame(httpd_req_t* r) {
 void startServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.stack_size = 8192;
-  config.max_uri_handlers = 18;
+  config.max_uri_handlers = 20;
   config.lru_purge_enable = true;  // drop the oldest visitor instead of refusing a new one
   config.open_fn = onOpen;
   httpd_handle_t server = nullptr;
@@ -400,6 +422,7 @@ void startServer() {
   route("/draw", HTTP_POST, takeDrawing);
   route("/photos", HTTP_GET, sendPhotos);
   route("/photos", HTTP_POST, takePhotos);
+  route("/text", HTTP_POST, takeText);
   route("/game", HTTP_GET, sendGame);
   route("/play", HTTP_POST, takePicture);
   route("/pi", HTTP_POST, takePi);
@@ -431,6 +454,9 @@ void shareStatus(bool timeKnown) {
   j += ",\"cycle\":\"" + String(cycle) + "\",\"follow\":" + String(difuse.followColor ? "true" : "false");
   j += ",\"timer\":" + String((int)ceilf(difuse.timerLeft(seconds()))) + ",\"timerShown\":" + String(difuse.showingTimer() ? 1 : 0);
   j += ",\"party\":" + String(difuse.party ? 1 : 0) + ",\"game\":" + String(difuse.game == NO_GAME ? 0 : difuse.game == PICTURE ? 200 : difuse.gameRound + 1);
+  char textColor[8];
+  snprintf(textColor, sizeof textColor, "%02x%02x%02x", difuse.textColor[0], difuse.textColor[1], difuse.textColor[2]);
+  j += ",\"text\":" + quoted(difuse.text) + ",\"textColor\":" + quoted(textColor);
   j += ",\"photos\":" + String(difuse.photoCount) + ",\"address\":" + String(difuse.greeting ? 1 : 0);
   j += ",\"night\":" + String(nightMode ? 1 : 0);
   j += ",\"nightNow\":" + String(difuse.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
@@ -497,6 +523,11 @@ void savePhotos() {
   prefs.putInt("photos", difuse.photoCount);
 }
 
+void useText() {
+  memcpy(difuse.textColor, newTextColor, sizeof newTextColor);
+  difuse.setText(newText);
+}
+
 bool met = false;          // someone has opened the page at least once, so the address isn't needed anymore
 double addressUntil = 0;   // the page asked to see the address
 
@@ -528,6 +559,9 @@ void setup() {
     if (prefs.getBytes(key, newPhotos[newPhotoCount], sizeof newPhotos[0]) != sizeof newPhotos[0]) break;
   }
   usePhotos();
+  strncpy(newText, prefs.getString("text", "").c_str(), MAX_TEXT);
+  prefs.getBytes("textColor", newTextColor, sizeof newTextColor);
+  useText();
   met = prefs.getInt("met", 0);
 
   WiFi.onEvent(onWifi);
@@ -595,6 +629,8 @@ void loop() {
   bool pictured = photosSent;
   int photoShown = newPhotoShown;
   if (pictured) { usePhotos(); photosSent = false; }
+  bool wrote = textSent;
+  if (wrote) { useText(); textSent = false; }
   xSemaphoreGive(lock);
   if (changed) {
     char text[220];
@@ -621,6 +657,16 @@ void loop() {
     } else if (difuse.display() == PHOTOS) difuse.show(CLOCK, t);  // the last one is gone
   }
   if (savePhotosAt && t > savePhotosAt) { savePhotos(); savePhotosAt = 0; }
+  if (wrote) {
+    prefs.putString("text", difuse.text);
+    prefs.putBytes("textColor", difuse.textColor, sizeof difuse.textColor);
+    if (difuse.text[0]) {
+      difuse.endGame();
+      difuse.cycling = false;
+      difuse.wake(t);
+      if (difuse.display() != TEXT || difuse.showingTimer()) difuse.pick(TEXT, t);
+    } else if (difuse.display() == TEXT) difuse.show(CLOCK, t);
+  }
   // Until someone opens the page for the first time, Difuse shows its address once it's on WiFi. After 10 minutes it gives up until the next start.
   if (WiFi.status() != WL_CONNECTED) onlineAt = 0;
   else if (!onlineAt) onlineAt = t;
