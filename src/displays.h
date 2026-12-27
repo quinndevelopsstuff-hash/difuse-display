@@ -958,7 +958,8 @@ class Difuse {
     if (!textFits) return;
     for (int x = from; x <= to; x++) for (int y = 0; y < 7; y++) if (message.column[x] >> y & 1) { top = std::min(top, y); bottom = std::max(bottom, y); }
     int tall = bottom - top + 1;
-    float sx = std::min(2.4f, (float)N / wide), sy = std::min(std::min(2.4f, 14.0f / tall), sx * 1.5f);  // up to half again as tall as wide
+    float room = wide > 13 ? N : 14;  // leave a dark edge, except when three letters need it all
+    float sx = std::min(2.0f, room / wide), sy = std::min(std::min(2.0f, 12.0f / tall), sx * 1.5f);  // up to half again as tall as wide
     float left = roundf((N - wide * sx) / 2), up = roundf((N - tall * sy) / 2);
     for (int i = 0; i < PIXELS; i++) {
       float x0 = (i % N - left) / sx, x1 = x0 + 1 / sx, y0 = (i / N - up) / sy, y1 = y0 + 1 / sy, sum = 0;
