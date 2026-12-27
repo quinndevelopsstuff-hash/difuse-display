@@ -16,6 +16,10 @@ Open `http://difuse.local` in Safari, tap Share, then Add to Home Screen. It ope
 
 The first time it joins WiFi, Difuse scrolls `difuse.local` across the panel until someone opens the page. To see it again, use Settings, About.
 
+## Phone as the panel
+
+No LED panel yet? Open `difuse.local/glow` on a phone, tap Start and put the phone in the case, facing the white front. It shows Difuse live while another phone controls it.
+
 ## Photos
 
 In the Draw tab, tap Photos to add up to six. Your phone shrinks each one to 16x16 and sends only that, so the photo itself never leaves the phone.

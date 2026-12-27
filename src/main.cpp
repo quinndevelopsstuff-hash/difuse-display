@@ -1,4 +1,4 @@
-// Difuse, version 0.15: a 16x16 desk light with 21 displays, including your own drawing, photos and text, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Difuse, version 0.16: a 16x16 desk light with 21 displays, including your own drawing, photos and text, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -16,6 +16,7 @@
 
 #include "displays.h"
 #include "files.h"
+#include "glow.h"
 #include "page.h"
 #include "panel.h"
 #include "sky.h"
@@ -24,7 +25,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.15";
+const char* VERSION_NAME = "0.16";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -230,6 +231,11 @@ esp_err_t sendPage(httpd_req_t* r) {
   httpd_resp_set_hdr(r, "Cache-Control", "no-store");
   return httpd_resp_send(r, PAGE, HTTPD_RESP_USE_STRLEN);
 }
+esp_err_t sendGlow(httpd_req_t* r) {
+  httpd_resp_set_type(r, "text/html; charset=utf-8");
+  httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+  return httpd_resp_send(r, GLOW, HTTPD_RESP_USE_STRLEN);
+}
 // The home screen icon, its manifest and the font. They rarely change, so phones may keep them for a day.
 esp_err_t sendFile(httpd_req_t* r, const char* type, const uint8_t* data, size_t size) {
   httpd_resp_set_type(r, type);
@@ -411,6 +417,7 @@ void startServer() {
     httpd_register_uri_handler(server, &u);
   };
   route("/", HTTP_GET, sendPage);
+  route("/glow", HTTP_GET, sendGlow);
   route("/icon.png", HTTP_GET, sendIcon);
   route("/font.woff2", HTTP_GET, sendFont);
   route("/manifest.json", HTTP_GET, sendManifest);
