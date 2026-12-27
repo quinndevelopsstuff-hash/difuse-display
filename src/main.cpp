@@ -1,4 +1,4 @@
-// Difuse, version 0.13: a 16x16 desk light with nineteen displays, one you can draw on, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Difuse, version 0.14: a 16x16 desk light with twenty displays, one you can draw on, one for your photos, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -24,7 +24,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.13";
+const char* VERSION_NAME = "0.14";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -53,6 +53,10 @@ uint8_t newDrawing[PIXELS * 3] = {};  // the newest drawing, also from the page
 bool drawingSent = false;
 uint8_t newPicture[PIXELS * 3] = {};  // what a game on the phone wants to show
 bool pictureSent = false;
+uint8_t newPhotos[MAX_PHOTOS][PIXELS * 3] = {};  // all the photos, whenever the page changes them
+int newPhotoCount = 0, newPhotoShown = 0;
+bool photosSent = false;
+std::atomic<bool> pageOpened{false};  // someone found the page
 // The game, for the page to follow closely: state, round, how many are right so far, best
 std::atomic<int> gameNow[4] = {{0}, {0}, {0}, {0}};
 SemaphoreHandle_t lock;         // guards what the web server reads
@@ -218,6 +222,7 @@ void updateNetworks(double t, float dt) {
 
 // ---------- web server ----------
 esp_err_t sendPage(httpd_req_t* r) {
+  pageOpened = true;
   httpd_resp_set_type(r, "text/html; charset=utf-8");
   httpd_resp_set_hdr(r, "Cache-Control", "no-store");
   return httpd_resp_send(r, PAGE, HTTPD_RESP_USE_STRLEN);
@@ -333,6 +338,36 @@ esp_err_t sendDrawing(httpd_req_t* r) {
   httpd_resp_set_hdr(r, "Cache-Control", "no-store");
   return httpd_resp_send(r, (const char*)picture, sizeof picture);
 }
+// POST /photos?show=1 takes every photo at once, 768 bytes each, and shows that one. No photos at all is fine too.
+esp_err_t takePhotos(httpd_req_t* r) {
+  static uint8_t photos[sizeof newPhotos];  // the server handles one request at a time
+  size_t size = r->content_len;
+  if (size % sizeof newPhotos[0] || size > sizeof photos) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Up to 6 photos of 768 bytes");
+  for (size_t got = 0; got < size;) {
+    int n = httpd_req_recv(r, (char*)photos + got, size - got);
+    if (n <= 0) return ESP_FAIL;
+    got += n;
+  }
+  char query[20], show[4];
+  bool chosen = httpd_req_get_url_query_str(r, query, sizeof query) == ESP_OK && httpd_query_key_value(query, "show", show, sizeof show) == ESP_OK;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  memcpy(newPhotos, photos, size);
+  newPhotoCount = size / sizeof newPhotos[0];
+  newPhotoShown = chosen ? constrain(atoi(show), 0, MAX_PHOTOS - 1) : 0;
+  photosSent = true;
+  xSemaphoreGive(lock);
+  return httpd_resp_send(r, "ok", 2);
+}
+esp_err_t sendPhotos(httpd_req_t* r) {
+  static uint8_t photos[sizeof newPhotos];
+  xSemaphoreTake(lock, portMAX_DELAY);
+  size_t size = newPhotoCount * sizeof newPhotos[0];
+  memcpy(photos, newPhotos, size);
+  xSemaphoreGive(lock);
+  httpd_resp_set_type(r, "application/octet-stream");
+  httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+  return httpd_resp_send(r, (const char*)photos, size);
+}
 esp_err_t sendGame(httpd_req_t* r) {
   char text[80];
   snprintf(text, sizeof text, "{\"state\":%d,\"round\":%d,\"got\":%d,\"best\":%d}", gameNow[0].load(), gameNow[1].load(), gameNow[2].load(), gameNow[3].load());
@@ -343,7 +378,7 @@ esp_err_t sendGame(httpd_req_t* r) {
 void startServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.stack_size = 8192;
-  config.max_uri_handlers = 16;
+  config.max_uri_handlers = 18;
   config.lru_purge_enable = true;  // drop the oldest visitor instead of refusing a new one
   config.open_fn = onOpen;
   httpd_handle_t server = nullptr;
@@ -363,6 +398,8 @@ void startServer() {
   route("/cycle", HTTP_POST, takeCycle);
   route("/draw", HTTP_GET, sendDrawing);
   route("/draw", HTTP_POST, takeDrawing);
+  route("/photos", HTTP_GET, sendPhotos);
+  route("/photos", HTTP_POST, takePhotos);
   route("/game", HTTP_GET, sendGame);
   route("/play", HTTP_POST, takePicture);
   route("/pi", HTTP_POST, takePi);
@@ -394,6 +431,7 @@ void shareStatus(bool timeKnown) {
   j += ",\"cycle\":\"" + String(cycle) + "\",\"follow\":" + String(difuse.followColor ? "true" : "false");
   j += ",\"timer\":" + String((int)ceilf(difuse.timerLeft(seconds()))) + ",\"timerShown\":" + String(difuse.showingTimer() ? 1 : 0);
   j += ",\"party\":" + String(difuse.party ? 1 : 0) + ",\"game\":" + String(difuse.game == NO_GAME ? 0 : difuse.game == PICTURE ? 200 : difuse.gameRound + 1);
+  j += ",\"photos\":" + String(difuse.photoCount) + ",\"address\":" + String(difuse.greeting ? 1 : 0);
   j += ",\"night\":" + String(nightMode ? 1 : 0);
   j += ",\"nightNow\":" + String(difuse.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
   j += ",\"nightBright\":" + String((int)lroundf(difuse.nightBrightness * 100));
@@ -444,6 +482,24 @@ void useDrawing() {
   for (uint8_t v : newDrawing) if (v) difuse.drawn = true;
 }
 
+void usePhotos() {
+  memcpy(difuse.photos, newPhotos, sizeof newPhotos);
+  difuse.photoCount = newPhotoCount;
+}
+// Saves only the photos that changed, since flash wears out with every write
+void savePhotos() {
+  static uint8_t saved[PIXELS * 3];
+  for (int i = 0; i < difuse.photoCount; i++) {
+    char key[20];
+    snprintf(key, sizeof key, "photo%d", i);
+    if (prefs.getBytes(key, saved, sizeof saved) != sizeof saved || memcmp(saved, difuse.photos[i], sizeof saved)) prefs.putBytes(key, difuse.photos[i], sizeof saved);
+  }
+  prefs.putInt("photos", difuse.photoCount);
+}
+
+bool met = false;          // someone has opened the page at least once, so the address isn't needed anymore
+double addressUntil = 0;   // the page asked to see the address
+
 void setup() {
   Serial.begin(115200);
   lock = xSemaphoreCreateMutex();
@@ -466,6 +522,13 @@ void setup() {
 
   difuse.gameBest = savedBest = prefs.getInt("best", 0);
   if (prefs.getBytes("drawing", newDrawing, sizeof newDrawing) == sizeof newDrawing) useDrawing();
+  for (int n = constrain((int)prefs.getInt("photos", 0), 0, MAX_PHOTOS); newPhotoCount < n; newPhotoCount++) {
+    char key[20];
+    snprintf(key, sizeof key, "photo%d", newPhotoCount);
+    if (prefs.getBytes(key, newPhotos[newPhotoCount], sizeof newPhotos[0]) != sizeof newPhotos[0]) break;
+  }
+  usePhotos();
+  met = prefs.getInt("met", 0);
 
   WiFi.onEvent(onWifi);
   // Black pictures go out from the start, even with the panel switched off. That keeps stray signals from lighting
@@ -485,14 +548,14 @@ void setup() {
 }
 
 void loop() {
-  static double last = seconds(), lastStatus = 0, saveAt = 0, saveDrawingAt = 0;
+  static double last = seconds(), lastStatus = 0, saveAt = 0, saveDrawingAt = 0, savePhotosAt = 0, onlineAt = 0;
   double t = seconds();
   float dt = fminf(0.1f, (float)(t - last));
   last = t;
 
   Command c;
   while (xQueueReceive(commands, &c, 0) == pdTRUE) {
-    bool other = c.what == 'd' || c.what == 'a' || c.what == 'p' || (c.what == 'o' && !c.value) || (c.what == 'S' && c.value);
+    bool other = c.what == 'd' || c.what == 'I' || c.what == 'a' || c.what == 'p' || (c.what == 'o' && !c.value) || (c.what == 'S' && c.value);
     if (other && (difuse.party || difuse.game != NO_GAME)) {  // choosing something else ends the fireworks or the game
       if (difuse.party) partyOver = true;
       difuse.party = false;
@@ -501,6 +564,8 @@ void loop() {
     }
     if (c.what == 'G') { if (c.value) difuse.startGame(t); else difuse.endGame(); }
     if (c.what == 'H') difuse.press(c.value, t);
+    if (c.what == 'A') addressUntil = c.value ? t + 25 : 0;  // twice around
+    if (c.what == 'I' && difuse.photoCount) { difuse.cycling = false; difuse.wake(t); difuse.pick(PHOTOS, t); difuse.showPhoto(constrain(c.value, 0, MAX_PHOTOS - 1), t); }
     if (c.what == 'K') difuse.stillPlaying(t);
     if (c.what == 'd' && c.value >= 0 && c.value < DISPLAYS) { difuse.cycling = false; difuse.wake(t); difuse.pick((Display)c.value, t); }
     if (c.what == 'a') { difuse.cycling = true; difuse.wake(t); difuse.pick(difuse.display(), t); }
@@ -527,6 +592,9 @@ void loop() {
   if (drew) { useDrawing(); drawingSent = false; }
   bool played = pictureSent;
   if (played) { memcpy(difuse.picture, newPicture, sizeof newPicture); pictureSent = false; }
+  bool pictured = photosSent;
+  int photoShown = newPhotoShown;
+  if (pictured) { usePhotos(); photosSent = false; }
   xSemaphoreGive(lock);
   if (changed) {
     char text[220];
@@ -542,6 +610,22 @@ void loop() {
     if (difuse.display() != DRAWING || difuse.showingTimer()) difuse.pick(DRAWING, t);
   }
   if (saveDrawingAt && t > saveDrawingAt) { prefs.putBytes("drawing", difuse.drawing, sizeof difuse.drawing); saveDrawingAt = 0; }
+  if (pictured) {
+    savePhotosAt = t + 3;
+    if (difuse.photoCount) {
+      difuse.endGame();
+      difuse.cycling = false;
+      difuse.wake(t);
+      if (difuse.display() != PHOTOS || difuse.showingTimer()) difuse.pick(PHOTOS, t);
+      difuse.showPhoto(photoShown, t);
+    } else if (difuse.display() == PHOTOS) difuse.show(CLOCK, t);  // the last one is gone
+  }
+  if (savePhotosAt && t > savePhotosAt) { savePhotos(); savePhotosAt = 0; }
+  // Until someone opens the page for the first time, Difuse shows its address once it's on WiFi. After 10 minutes it gives up until the next start.
+  if (WiFi.status() != WL_CONNECTED) onlineAt = 0;
+  else if (!onlineAt) onlineAt = t;
+  if (pageOpened && !met) { met = true; prefs.putInt("met", 1); }
+  difuse.greeting = (!met && onlineAt && t < 600) || t < addressUntil;
   nowOn = difuse.mode() == BOOTING || difuse.mode() == RUNNING;
   nowBright = lroundf(difuse.brightness * 100);
   nowHue = difuse.hue;

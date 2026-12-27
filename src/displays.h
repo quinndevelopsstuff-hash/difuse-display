@@ -9,7 +9,8 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, DISPLAYS };
+constexpr int MAX_PHOTOS = 6;
 enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE };
 enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
 
@@ -19,7 +20,7 @@ struct Cycle {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
     {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30},
     {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30},
-    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}};
+    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -86,6 +87,11 @@ class Difuse {
   bool followColor = false;           // lava, rain, fire and ripples use the chosen color instead of their own
   uint8_t drawing[PIXELS * 3] = {};   // what someone drew on the page, row by row from the top left
   bool drawn = false;                 // false while it is all black
+  // Photos from the page, already shrunk to one color per LED. They take turns.
+  uint8_t photos[MAX_PHOTOS][PIXELS * 3] = {};
+  int photoCount = 0;
+  void showPhoto(int i, double t) { photoAt = photoCount ? i % photoCount : 0; photoFrom = t; }
+  bool greeting = false;              // scrolls difuse.local, for someone who hasn't found the page yet
   Cycle cycle;
   bool cycling = true;
   float amps = 0;           // estimate for the LEDs
@@ -154,7 +160,7 @@ class Difuse {
 
     if (mode_ == RUNNING && cycling && !timing) {
       const Cycle::Step& now = cycle.steps[cycle.find(current)];
-      if (!now.on || t - shownAt > now.seconds || (current == PI_CORE && !piKnown) || (current == DRAWING && !drawn)) next(t);
+      if (!now.on || t - shownAt > now.seconds || (current == PI_CORE && !piKnown) || (current == DRAWING && !drawn) || (current == PHOTOS && !photoCount)) next(t);
     }
     if (mode_ == BOOTING || mode_ == RUNNING)
       for (int d = 0; d < DISPLAYS; d++) {
@@ -178,6 +184,7 @@ class Difuse {
       if (fade[SUN] > 0) drawSun(t, fade[SUN] * clamp01(level.core));
       if (fade[MOON] > 0) drawMoon(t, fade[MOON] * clamp01(level.core));
       if (fade[DRAWING] > 0) drawDrawing(fade[DRAWING] * clamp01(level.core));
+      if (fade[PHOTOS] > 0) drawPhotos(t, dt, fade[PHOTOS] * clamp01(level.core)); else photoFrom = t;
       if (fade[EMBER] > 0) drawEmber(dt, fade[EMBER] * clamp01(level.core));
       if (fade[LIFE] > 0) drawLife(dt, fade[LIFE] * clamp01(level.core));
       if (fade[BLACK_HOLE] > 0) drawBlackHole(t, dt, fade[BLACK_HOLE] * clamp01(level.core));
@@ -187,6 +194,11 @@ class Difuse {
       if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));
     }
     float bursts = mode_ == ASLEEP ? 0 : fade[FIREWORKS] * clamp01(level.core);
+    // The address waits until Difuse is awake and has nothing better to do
+    bool greets = greeting && mode_ == RUNNING && game == NO_GAME && !timing;
+    if (greets && greetFade <= 0) scroll = 0;
+    greetFade = clamp01(greetFade + (greets ? dt : -dt) / 0.8f);
+    if (greetFade > 0) { cover(greetFade); bursts *= 1 - greetFade; drawAddress(dt, greetFade); }
     if (game != NO_GAME) stepGame(t);
     gameFade = clamp01(gameFade + (game != NO_GAME ? dt : -dt) / 0.5f);
     if (gameFade > 0) { cover(gameFade); bursts *= 1 - gameFade; drawGame(t, gameFade); }
@@ -873,6 +885,44 @@ class Difuse {
     }
   }
   float padGlow[4] = {};
+
+  // Each photo stays for 10 seconds, then melts into the next
+  int photoAt = 0;
+  double photoFrom = 0;
+  float photo[PIXELS * 3] = {};
+  void drawPhotos(double t, float dt, float f) {
+    if (t - photoFrom > 10) { photoFrom = t; photoAt++; }
+    if (!photoCount) return;
+    photoAt %= photoCount;
+    float k = 1 - expf(-dt * 4);
+    for (int i = 0; i < PIXELS * 3; i++) photo[i] += (photos[photoAt][i] / 255.0f - photo[i]) * k;
+    for (int i = 0; i < PIXELS; i++) addPlain(i, f * photo[i * 3], f * photo[i * 3 + 1], f * photo[i * 3 + 2]);
+  }
+
+  // The page's address. A QR code can't work here: the smallest one a phone reads is 21 squares wide, plus a border.
+  float greetFade = 0, scroll = 0;
+  void drawAddress(float dt, float f) {
+    // Letters are 5 wide and 7 tall, one byte per column with the top row in the lowest bit
+    struct Letter { uint8_t width, columns[5]; };
+    static const Letter WORD[] = {
+      {5, {0x38, 0x44, 0x44, 0x44, 0x7f}}, {1, {0x7d}}, {4, {0x04, 0x7e, 0x05, 0x01}}, {5, {0x3c, 0x40, 0x40, 0x40, 0x7c}},
+      {5, {0x48, 0x54, 0x54, 0x54, 0x24}}, {5, {0x38, 0x54, 0x54, 0x54, 0x18}}, {1, {0x40}}, {1, {0x7f}},
+      {5, {0x38, 0x44, 0x44, 0x44, 0x38}}, {4, {0x38, 0x44, 0x44, 0x44}}, {5, {0x20, 0x54, 0x54, 0x54, 0x78}}, {1, {0x7f}}};
+    static uint8_t column[80];
+    static int columns = 0;
+    if (!columns) for (auto& l : WORD) { for (int i = 0; i < l.width; i++) column[columns++] = l.columns[i]; columns++; }
+    scroll += dt * 5;
+    if (scroll > columns + N + 4) scroll = 0;
+    float at = scroll - N;                  // which column sits at the left edge
+    int whole = (int)floorf(at);
+    float part = at - whole;
+    auto on = [&](int x, int y) { return x >= 0 && x < columns && y >= 0 && y < 7 && column[x] >> y & 1; };
+    for (int i = 0; i < PIXELS; i++) {
+      int x = i % N + whole, y = i / N - 4;
+      float v = f * (on(x, y) * (1 - part) + on(x + 1, y) * part);
+      add(i, 0.25f * v, 0.65f * v, v);
+    }
+  }
 
   void drawDrawing(float f) {
     for (int i = 0; i < PIXELS; i++) addPlain(i, f * drawing[i * 3] / 255, f * drawing[i * 3 + 1] / 255, f * drawing[i * 3 + 2] / 255);
