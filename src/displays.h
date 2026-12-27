@@ -1,5 +1,6 @@
 // Works out the color of all 256 LEDs. No hardware in here, so it can be tested anywhere.
 #pragma once
+#include <algorithm>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -128,7 +129,7 @@ class Difuse {
   // A message from the page, up to 60 letters, in its own color
   char text[MAX_TEXT + 1] = "";
   uint8_t textColor[3] = {0, 140, 255};
-  void setText(const char* words) { strncpy(text, words, MAX_TEXT); text[MAX_TEXT] = 0; message.set(text); textScroll = 0; }
+  void setText(const char* words) { strncpy(text, words, MAX_TEXT); text[MAX_TEXT] = 0; message.set(text); textScroll = 0; sizeText(); }
   bool greeting = false;              // scrolls difuse.local, for someone who hasn't found the page yet
   Cycle cycle;
   bool cycling = true;
@@ -225,7 +226,9 @@ class Difuse {
       if (fade[MOON] > 0) drawMoon(t, fade[MOON] * clamp01(level.core));
       if (fade[DRAWING] > 0) drawDrawing(fade[DRAWING] * clamp01(level.core));
       if (fade[PHOTOS] > 0) drawPhotos(t, dt, fade[PHOTOS] * clamp01(level.core)); else photoFrom = t;
-      if (fade[TEXT] > 0) drawLine(message, textScroll, dt, fade[TEXT] * clamp01(level.core), true); else textScroll = 0;
+      if (fade[TEXT] <= 0) textScroll = 0;
+      else if (textFits) drawBigText(fade[TEXT] * clamp01(level.core));
+      else drawLine(message, textScroll, dt, fade[TEXT] * clamp01(level.core), true);
       if (fade[EMBER] > 0) drawEmber(dt, fade[EMBER] * clamp01(level.core));
       if (fade[LIFE] > 0) drawLife(dt, fade[LIFE] * clamp01(level.core));
       if (fade[BLACK_HOLE] > 0) drawBlackHole(t, dt, fade[BLACK_HOLE] * clamp01(level.core));
@@ -942,6 +945,33 @@ class Difuse {
 
   // The page's address. A QR code can't work here: the smallest one a phone reads is 21 squares wide, plus a border.
   Line address, message;
+
+  // A short message, like 44 or Hi, stands still and grows to fill the panel. Only a longer one scrolls.
+  bool textFits = false;
+  float bigText[PIXELS] = {};  // how much of each light the letters cover
+  void sizeText() {
+    int from = 0, to = message.columns - 1, top = 7, bottom = -1;
+    while (to >= from && !message.column[from]) from++;
+    while (to >= from && !message.column[to]) to--;
+    int wide = to - from + 1;
+    textFits = wide > 0 && wide <= N + 1;
+    if (!textFits) return;
+    for (int x = from; x <= to; x++) for (int y = 0; y < 7; y++) if (message.column[x] >> y & 1) { top = std::min(top, y); bottom = std::max(bottom, y); }
+    int tall = bottom - top + 1;
+    float sx = std::min(2.4f, (float)N / wide), sy = std::min(std::min(2.4f, 14.0f / tall), sx * 1.5f);  // up to half again as tall as wide
+    float left = roundf((N - wide * sx) / 2), up = roundf((N - tall * sy) / 2);
+    for (int i = 0; i < PIXELS; i++) {
+      float x0 = (i % N - left) / sx, x1 = x0 + 1 / sx, y0 = (i / N - up) / sy, y1 = y0 + 1 / sy, sum = 0;
+      for (int x = std::max(0, (int)floorf(x0)); x < std::min(wide, (int)ceilf(x1)); x++)
+        for (int y = std::max(0, (int)floorf(y0)); y < std::min(tall, (int)ceilf(y1)); y++)
+          if (message.column[from + x] >> (top + y) & 1) sum += (std::min(x1, x + 1.0f) - std::max(x0, (float)x)) * (std::min(y1, y + 1.0f) - std::max(y0, (float)y));
+      bigText[i] = sum * sx * sy;
+    }
+  }
+  void drawBigText(float f) {
+    for (int i = 0; i < PIXELS; i++) addPlain(i, f * bigText[i] * textColor[0] / 255, f * bigText[i] * textColor[1] / 255, f * bigText[i] * textColor[2] / 255);
+  }
+
   float greetFade = 0, scroll = 0, textScroll = 0;
   void drawLine(const Line& line, float& moved, float dt, float f, bool own) {
     moved += dt * 5;  // lights a second

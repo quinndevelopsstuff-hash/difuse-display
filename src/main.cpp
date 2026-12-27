@@ -25,7 +25,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.16";
+const char* VERSION_NAME = "0.17";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -57,7 +57,7 @@ bool pictureSent = false;
 uint8_t newPhotos[MAX_PHOTOS][PIXELS * 3] = {};  // all the photos, whenever the page changes them
 int newPhotoCount = 0, newPhotoShown = 0;
 bool photosSent = false;
-char newText[MAX_TEXT + 1] = "";      // a message to scroll
+char newText[MAX_TEXT + 1] = "";      // a message to show
 uint8_t newTextColor[3] = {0, 140, 255};
 bool textSent = false;
 std::atomic<bool> pageOpened{false};  // someone found the page
