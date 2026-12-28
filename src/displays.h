@@ -15,6 +15,8 @@ enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, 
 enum Tune { STORM_OFTEN, STORM_FLASH, STORM_RAIN, STORM_FAR, CANDLE_FLICKER, CANDLE_SIZE, CANDLE_GLOW, CANDLE_COUNT, FIRE_SIZE, FIRE_SPEED, FIRE_SPARKS, FLY_COUNT, FLY_PACE, FLY_SYNC,
   STORM_SHOW,    // 100 is a storm to look at, 0 is only the light it throws through a window
   STORM_RANDOM,  // which of the four storm sliders change by themselves, one bit each
+  CANDLE_SHOW, FIRE_SHOW, CANDLE_RANDOM, FIRE_RANDOM, FLY_RANDOM,
+  IGNORE_NIGHT,  // which room lights stay bright at night: 1 the storm, 2 the candle, 4 the fire
   TUNES };
 constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
 enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE, STACKER, BLOCKS };
@@ -162,7 +164,7 @@ class Difuse {
   // The floodlight: one color, as bright as the power limit allows, day or night
   uint8_t flood[3] = {255, 255, 255};
   int warmth = 50;       // for white: 0 is cool, 100 is like a candle
-  uint8_t tune[TUNES] = {50, 70, 40, 30, 35, 50, 50, 0, 50, 50, 0, 55, 50, 50, 100, 0};
+  uint8_t tune[TUNES] = {50, 70, 40, 30, 35, 50, 50, 0, 50, 50, 0, 55, 50, 50, 100, 0, 100, 100, 0, 0, 0, 1};
   bool stormOutside() const { return tune[STORM_SHOW] < 50; }
   void strike() { strikeNow = true; }
   static bool ambient(int d) { return d == LIGHTNING || d == CANDLE || d == FIRE || d == FIREFLIES; }
@@ -295,6 +297,9 @@ class Difuse {
       }
 
     memset(rgb, 0, sizeof rgb);
+    memset(roomLight, 0, sizeof roomLight);
+    roomLit = false;
+    driftDials(dt);
     pickColor();
     if (mode_ == ASLEEP) { drawAsleep(t); redden(redMix); }
     else {
@@ -315,7 +320,7 @@ class Difuse {
       if (fade[LIFE] > 0) drawLife(dt, fade[LIFE] * clamp01(level.core));
       if (fade[BLACK_HOLE] > 0) drawBlackHole(t, dt, fade[BLACK_HOLE] * clamp01(level.core));
       if (fade[FIREFLIES] > 0) drawFireflies(t, dt, fade[FIREFLIES] * clamp01(level.core)); else swarmAge = -1;
-      if (fade[LIGHTNING] > 0) drawStorm(t, dt, fade[LIGHTNING] * clamp01(level.core)); else { strikeIn = 1.5f; strikeNow = false; window = 0; }
+      if (fade[LIGHTNING] > 0) drawStorm(t, dt, fade[LIGHTNING] * clamp01(level.core)); else { strikeIn = 1.5f; strikeNow = false; }
       if (fade[CANDLE] > 0) drawCandle(t, dt, fade[CANDLE] * clamp01(level.core));
       if (fade[EYES] > 0) drawEyes(t, dt, fade[EYES] * clamp01(level.core)); else eyesAge = -1;
       if (fade[HYPERSPACE] > 0) drawHyperspace(dt, fade[HYPERSPACE] * clamp01(level.core)); else jumpAt = -1;
@@ -348,7 +353,7 @@ class Difuse {
     gameFade = clamp01(gameFade + (game != NO_GAME ? dt : -dt) / 0.5f);
     if (gameFade > 0) { cover(gameFade); bursts *= 1 - gameFade; drawGame(t, gameFade); }
     // Now and then the eyes pop up over something else. Not over words, the timer or a game, and never at night.
-    bool room = peeks && mode_ == RUNNING && current != EYES && current != TEXT && current != FLOOD && !(current == LIGHTNING && stormOutside()) && !timing && !night && !party && !greeting && game == NO_GAME && act == NO_ACT;
+    bool room = peeks && mode_ == RUNNING && current != EYES && current != TEXT && current != FLOOD && !(current == LIGHTNING && stormOutside()) && !(current == CANDLE && tune[CANDLE_SHOW] < 50) && !(current == FIRE && tune[FIRE_SHOW] < 50) && !timing && !night && !party && !greeting && game == NO_GAME && act == NO_ACT;
     if (room && (peekIn -= dt) <= 0) { react(PEEK, t); peekIn = nextPeek(); }
     if (act != NO_ACT && t - actAt > (act == CHEER ? 2.8 : act == DROOP ? 3.2 : act == PEEK ? 3.7 : act == ASK ? ASK_THINK + ASK_NOD + (answerFits ? 3.5 : (answer.columns + N) / ASK_PACE) : act == ZZZ ? 6 : 4.5)) act = NO_ACT;
     if (mode_ != RUNNING) act = NO_ACT;
@@ -362,7 +367,7 @@ class Difuse {
     // Anything on top of the floodlight covers it, like the fireworks above
     float beam = mode_ == ASLEEP ? 0 : fade[FLOOD] * clamp01(level.core) * (1 - greetFade) * (1 - gameFade) * (1 - partyFade) * (actFade > 0 && acting != PEEK ? 1 - actFade : 1);
     float open = mode_ == ASLEEP ? 0 : (1 - greetFade) * (1 - gameFade) * (1 - partyFade) * (actFade > 0 && acting != PEEK ? 1 - actFade : 1);
-    finish(beam, fade[LIGHTNING] > 0 ? window * open : 0);
+    finish(beam, open);
   }
 
  private:
@@ -591,8 +596,16 @@ class Difuse {
   }
 
   void drawFire(double t, float dt, float f) {
-    fireRise = fmodf(fireRise + dt * 2.6f * powf(3, tune[FIRE_SPEED] / 50.0f - 1), 4096);  // a third to three times the speed
-    float rise = fireRise, squat = powf(1.9f, 1 - tune[FIRE_SIZE] / 50.0f), sway = wave(t, 0.7) * 0.8f;
+    fireRise = fmodf(fireRise + dt * 2.6f * powf(3, dial[FIRE_SPEED] / 50.0f - 1), 4096);  // a third to three times the speed
+    if (roomGlow(FIRE_SHOW, fireScene, dt, f)) {
+      // From across the room: no flames, just their light wandering over the wall
+      static const float GLOW[3] = {1, 0.26f, 0.005f};
+      float whole = 0.72f + 0.56f * hills(fireRise * 0.8f, 71.5f) * (0.6f + 0.4f * hills(fireRise * 2.1f, 33.5f)), power = (0.15f + 0.8f * dial[FIRE_SIZE] / 100) * f * (1 - fireScene);
+      for (int i = 0; i < PIXELS; i++) lightRoom(i, GLOW, power * whole * (0.45f + 1.1f * hills(i % N * 0.16f + 20, i / N * 0.16f + fireRise * 0.45f)), 4);
+    }
+    f *= fireScene;
+    if (f <= 0) return;
+    float rise = fireRise, squat = powf(1.9f, 1 - dial[FIRE_SIZE] / 50.0f), sway = wave(t, 0.7) * 0.8f;
     for (int i = 0; i < PIXELS; i++) {
       float x = i % N, up = N - 1 - i / N;  // height above the bottom
       float n = 0.65f * hills(x * 0.27f + sway * up * 0.06f, up * 0.22f - rise + 4096) +
@@ -604,8 +617,8 @@ class Difuse {
       else addPlain(i, f * red * (0.55f + 0.45f * gold), f * (gold * 0.36f + tip * 0.12f), f * tip * 0.05f);
     }
     // Sparks climb out of the flames, drifting and cooling
-    if (tune[FIRE_SPARKS] && (sparkIn -= dt) <= 0) {
-      sparkIn = (0.15f + roll()) * 60 / (tune[FIRE_SPARKS] + 8);
+    if (dial[FIRE_SPARKS] > 1 && (sparkIn -= dt) <= 0) {
+      sparkIn = (0.15f + roll()) * 60 / (dial[FIRE_SPARKS] + 8);
       for (auto& k : embers) if (k.life <= 0) { k = {4 + 8 * roll(), 13, 5 + 4 * roll(), 1, roll() * 6}; break; }
     }
     for (auto& k : embers) if (k.life > 0) {
@@ -615,18 +628,26 @@ class Difuse {
       else if (followColor) tintDot(k.x, k.y, v * 0.4f, v * 0.7f, v); else dot(k.x, k.y, v, v * 0.42f * k.life, v * 0.04f);
     }
   }
-  float fireRise = 0, sparkIn = 1;
+  float fireRise = 0, sparkIn = 1, fireScene = -1, candleScene = -1;
   struct FireSpark { float x, y, speed, life, sway; } embers[10] = {};
 
   // A candle or three. The flame breathes, leans and now and then ducks from a draft.
   float draftIn = 4, draftAge = 9, draftTo = 1, flameClock = 0;
   void drawCandle(double t, float dt, float f) {
-    float wild = tune[CANDLE_FLICKER] / 100.0f, size = 0.62f + 0.76f * tune[CANDLE_SIZE] / 100.0f, warm = tune[CANDLE_GLOW] / 100.0f;
+    float wild = dial[CANDLE_FLICKER] / 100.0f, size = 0.62f + 0.76f * dial[CANDLE_SIZE] / 100.0f, warm = dial[CANDLE_GLOW] / 100.0f;
     int count = 1 + std::min(2, tune[CANDLE_COUNT] / 34);
     flameClock = fmodf(flameClock + dt * (0.8f + 3.2f * wild), 4096);
     draftAge += dt;
     if ((draftIn -= dt) <= 0) { draftAge = 0; draftTo = roll() < 0.5f ? -1 : 1; draftIn = (3 + 9 * roll()) / (0.35f + 1.6f * wild); }
     float draft = wild * draftAge * 5 * expf(1 - draftAge * 5 / 1.4f) / 1.4f;  // comes fast, settles slowly
+    if (roomGlow(CANDLE_SHOW, candleScene, dt, f)) {
+      static const float GLOW[3] = {1, 0.38f, 0.02f};  // the floodlight's candle, measured on this panel
+      float n = 0.65f * hills(flameClock, 5.5f) + 0.35f * hills(flameClock * 2.3f, 9.5f), live = 1 + (0.10f + 0.95f * wild) * (n - 0.5f) - 0.5f * draft;
+      float lean = 0.12f * (hills(flameClock * 0.7f, 2.5f) - 0.5f) + 0.3f * draft * draftTo, power = (0.12f + 0.68f * warm) * f * (1 - candleScene) * live;
+      for (int i = 0; i < PIXELS; i++) lightRoom(i, GLOW, power * (1 + lean * (i % N - 7.5f) / 7.5f + 0.16f * (i / N - 7.5f) / 7.5f), 2);
+    }
+    f *= candleScene;
+    if (f <= 0) return;
     static const float SPOT[3][3] = {{7.5f}, {4, 11}, {7.5f, 2.6f, 12.4f}}, TOP[3][3] = {{11.4f}, {11.6f, 9.8f}, {9.6f, 12, 11.2f}};
     if (count > 1) size *= count == 2 ? 0.86f : 0.74f;
     float glowing = 0;
@@ -659,6 +680,37 @@ class Difuse {
     }
   }
 
+  // Sliders set to random drift to somewhere new every minute or so. The storm has its own way, a surprise per strike.
+  float dial[STORM_SHOW] = {}, dialGoal[STORM_SHOW] = {}, dialIn[STORM_SHOW] = {};
+  void driftDials(float dt) {
+    for (int k = CANDLE_FLICKER; k < STORM_SHOW; k++) {
+      bool random = k < FIRE_SIZE ? tune[CANDLE_RANDOM] >> (k - CANDLE_FLICKER) & 1 : k < FLY_COUNT ? tune[FIRE_RANDOM] >> (k - FIRE_SIZE) & 1 : tune[FLY_RANDOM] >> (k - FLY_COUNT) & 1;
+      if (!random) { dial[k] = tune[k]; dialIn[k] = 0; continue; }
+      if ((dialIn[k] -= dt) <= 0) { dialGoal[k] = 100 * roll(); dialIn[k] = 40 + 50 * roll(); }
+      dial[k] += (dialGoal[k] - dial[k]) * fminf(1, dt / 9);
+    }
+  }
+
+  // Light for the room instead of something to look at. 1 is all that the power limit allows, spread over every LED.
+  float roomLight[PIXELS][3] = {};
+  bool roomLit = false;
+  void lightRoom(int i, const float* c, float v, int which) {
+    v *= LED_AMP_LIMIT / (AMP_PER_CHANNEL * PIXELS * (c[0] + c[1] + c[2]));
+    float add[3] = {c[0] * v, c[1] * v, c[2] * v};
+    roomLit = true;
+    if (!(tune[IGNORE_NIGHT] & which)) {
+      // 20% at night means 20% of the light. The usual curve would leave under one brightness step per LED, in dots.
+      float dim = 1 + (fminf(1, nightBrightness / fmaxf(0.01f, brightness)) - 1) * nightMix, red = 0.4f * add[0] + 0.65f * add[1] + 0.4f * add[2];
+      for (int k = 0; k < 3; k++) add[k] = dim * (add[k] + ((k ? 0 : red) - add[k]) * redMix);
+    }
+    for (int k = 0; k < 3; k++) roomLight[i][k] += add[k];
+  }
+  bool roomGlow(int show, float& scene, float dt, float f) {  // eases between the two when the switch flips
+    float to = tune[show] < 50 ? 0 : 1;
+    scene = scene < 0 || f < 0.05f ? to : scene + fmaxf(-dt, fminf(dt, to - scene));
+    return scene < 1;
+  }
+
   // A storm at night: clouds, rain, and lightning. Each strike flickers up to three times and the next one waits at
   // least 2 seconds, so there are never more than three flashes in any second, whatever the settings.
   static constexpr float STRIKE_REST = 2;
@@ -668,7 +720,7 @@ class Difuse {
   // A storm slider, or a new surprise if it's set to random
   float stormDial(int k) { return tune[STORM_RANDOM] >> k & 1 ? roll() : tune[k] / 100.0f; }
   float strikeFlash = 0.7f, rainNow = -1, rainGoal = 0, rainFor = 0, scene = -1;
-  float window = 0, windowSide = 1;  // the light a storm outside throws in, from 0 to all that the power limit allows
+  float windowSide = 1;
   void newStrike() {
     float far = stormDial(STORM_FAR);
     strikeFlash = stormDial(STORM_FLASH); windowSide = roll() < 0.5f ? -1 : 1;
@@ -702,7 +754,10 @@ class Difuse {
     float glow = 0, slow = 17 - 11 * (1 - strikeNear);
     for (int k = 0; k < 3; k++) { float s = strikeAge - k * 0.17f; if (s >= 0) glow += pulse[k] * expf(-s * slow) * clamp01(s * 12 + strikeNear * 1.3f); }
     glow = fminf(1, glow + after * 0.7f) * power * (0.22f + 0.78f * strikeNear);
-    window = strikeAge < 3 && glow > 0.004f ? f * (1 - scene) * glow : 0;
+    if (strikeAge < 3 && glow > 0.004f && scene < 1) {
+      static const float SKY[3] = {0.80f, 1, 0.88f};  // 9000 K on this panel
+      for (int i = 0; i < PIXELS; i++) lightRoom(i, SKY, f * (1 - scene) * glow * (1 + 0.45f * windowSide * (i % N - 7.5f) / 7.5f), 1);
+    }
     f *= scene;
     if (f <= 0) return;
     for (int i = 0; i < PIXELS; i++) {
@@ -1469,7 +1524,9 @@ class Difuse {
   }
 
   void drawFireflies(double t, float dt, float f) {
-    int count = 3 + tune[FLY_COUNT] * 21 / 100, across = count > 14 ? 5 : count > 6 ? 4 : 3;
+    float many = 3 + dial[FLY_COUNT] * 0.21f + 0.001f;
+    if (!(tune[FLY_RANDOM] & 1)) many = floorf(many);
+    int count = std::min(FLIES, (int)ceilf(many)), across = count > 14 ? 5 : count > 6 ? 4 : 3;
     float gap = 15.2f / across, down = 14.5f / ((count + across - 1) / across);
     if (swarmAge < 0 || together > 11) {
       for (int k = 0; k < FLIES; k++) {
@@ -1482,7 +1539,7 @@ class Difuse {
     swarmAge += dt;
     float cx = 0, cy = 0;
     for (int n = 0; n < count; n++) { cx += cosf(flies[n].phase * 2 * (float)M_PI) / count; cy += sinf(flies[n].phase * 2 * (float)M_PI) / count; }
-    float agree = sqrtf(cx * cx + cy * cy), pace = powf(2.6f, tune[FLY_PACE] / 50.0f - 1), pull = 0.11f * tune[FLY_SYNC] / 50.0f * pace * ease((swarmAge - 6) / 22);
+    float agree = sqrtf(cx * cx + cy * cy), pace = powf(2.6f, dial[FLY_PACE] / 50.0f - 1), pull = 0.11f * dial[FLY_SYNC] / 50.0f * pace * ease((swarmAge - 6) / 22);
     if (agree > 0.93f) together += dt;
     for (int i = 0; i < PIXELS; i++) { float low = clamp01((i / N - 10) / 5.0f); addPlain(i, 0, f * 0.010f * low, f * (0.006f + 0.004f * low)); }
     for (int n = 0; n < count; n++) {
@@ -1495,7 +1552,7 @@ class Difuse {
       if (k.x < -50) { k.x = homeX; k.y = homeY; }
       k.x += (homeX - k.x) * fminf(1, dt * 1.2f); k.y += (homeY - k.y) * fminf(1, dt * 1.2f);  // they fly over when the swarm changes size
       float x = k.x + 1.5f * wave(t, 0.31 + n * 0.017, k.drift), y = k.y + 1.4f * wave(t, 0.27 + n * 0.013, k.drift * 1.7);
-      float p = k.phase, v = f * (0.03f + (p < 0.06f ? ease(p / 0.06f) : expf(-(p - 0.06f) * 9)));
+      float p = k.phase, v = f * fminf(1, many - n) * (0.03f + (p < 0.06f ? ease(p / 0.06f) : expf(-(p - 0.06f) * 9)));
       for (int j = -2; j <= 3; j++) for (int i = -2; i <= 3; i++) {
         int px = (int)floorf(x) + i, py = (int)floorf(y) + j;
         if (px < 0 || px >= N || py < 0 || py >= N) continue;
@@ -1758,8 +1815,7 @@ class Difuse {
   }
 
   // Brightness, then the power limit, then whole numbers for the LEDs. The floodlight skips the first, but never the second.
-  // The storm outside follows the brightness slider, but not night mode, since a dark room is where it looks best.
-  void finish(float beam, float outside = 0) {
+  void finish(float beam, float open) {
     float now = brightness + (fminf(brightness, nightBrightness) - brightness) * nightMix;
     now += (fmaxf(brightness, 0.8f) - now) * partyFade;  // New Year's is never dim
     float scale = now * now * dusk, sum = 0;
@@ -1770,19 +1826,23 @@ class Difuse {
       sum = 0;
       for (auto& p : rgb) for (int k = 0; k < 3; k++) { p[k] = fminf(1, p[k] + c[k] * beam * beam); sum += p[k]; }
     }
-    if (outside > 0) {
-      static const float SKY[3] = {0.80f, 1, 0.88f};  // 9000 K on this panel
-      float all = LED_AMP_LIMIT / (AMP_PER_CHANNEL * PIXELS * (SKY[0] + SKY[1] + SKY[2])), v = all * outside * brightness * brightness * dusk;
+    if (roomLit) {
+      float free = brightness * brightness * dusk * open;  // night mode was settled in lightRoom
       sum = 0;
-      for (int i = 0; i < PIXELS; i++) {
-        float side = 1 + 0.45f * windowSide * (i % N - 7.5f) / 7.5f;
-        for (int k = 0; k < 3; k++) { rgb[i][k] = fminf(1, rgb[i][k] + SKY[k] * v * side); sum += rgb[i][k]; }
-      }
+      for (int i = 0; i < PIXELS; i++) for (int k = 0; k < 3; k++) { rgb[i][k] = fminf(1, rgb[i][k] + roomLight[i][k] * free); sum += rgb[i][k]; }
     }
     amps = sum * AMP_PER_CHANNEL;
     float cut = amps > LED_AMP_LIMIT ? LED_AMP_LIMIT / amps : 1;
     amps *= cut;
-    if (beam > 0 || outside > 0) {
+    if (roomLit && beam <= 0) {
+      // Dim light over the whole panel falls between two levels. A fixed pattern decides which LEDs round up, so
+      // slow changes switch one LED at a time instead of making the picture crawl.
+      static const uint8_t ORDER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+      if (cut < 1) cut *= 0.985f;
+      for (int i = 0; i < PIXELS; i++) for (int c = 0; c < 3; c++) out[i * 3 + c] = (uint8_t)fminf(255, rgb[i][c] * cut * 255 + (ORDER[i / N % 4 * 4 + i % 4] + 0.5f) / 16.5f);
+      return;
+    }
+    if (beam > 0) {
       // With every LED on, the limit leaves only about 14 of 255 levels for white. Passing what rounding drops
       // on to the next LED keeps the color true and uses all the power there is.
       float left[3] = {};
