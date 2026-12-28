@@ -34,6 +34,8 @@ Two robot eyes that look around, blink, and now and then get happy, curious, sle
 
 They also cheer or droop when a game ends, and keep you company inside the ring of the focus timer.
 
+The buttons under the brightness slider send a feeling, like love, mad, dizzy or cool. With Peek-a-boo on, the eyes sometimes pop up at the bottom of another display and duck back down. Not at night.
+
 ## Updating
 
 While an update comes in over WiFi, two eyes watch a bar fill up, then smile. The new version starts a moment later.

@@ -14,7 +14,7 @@ enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, 
 constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
 enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE };
 enum EyeKind { ROBOT, ROUND, CAT, CYCLOPS, ANGRY, DROWSY, EYE_KINDS };
-enum Act { NO_ACT, CHEER, DROOP, ACTS };  // short things the eyes do on top of whatever is showing
+enum Act { NO_ACT, CHEER, DROOP, LOVE, STARRY, LAUGH, CRY, MAD, DIZZY, SHOCKED, WINK, ZZZ, COOL, PEEK, ACTS };  // short things the eyes do on top of whatever is showing
 enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
 
 // What the cycle shows: every display once, in order, each on or off and with its own time.
@@ -166,6 +166,8 @@ class Difuse {
   EyeKind eyeKind = ROBOT;
   bool focusEyes = true;              // the eyes keep you company during the focus timer
   void react(Act a, double t) { act = a; actAt = t; }
+  int peeks = 2;                      // peek-a-boo: 0 is off, up to 3 for often
+  void setPeeks(int v) { peeks = v; peekIn = nextPeek(); }
   bool reacting() const { return act != NO_ACT; }
   bool greeting = false;              // scrolls difuse.local, for someone who hasn't found the page yet
   Cycle cycle;
@@ -284,10 +286,15 @@ class Difuse {
     if (game != NO_GAME) stepGame(t);
     gameFade = clamp01(gameFade + (game != NO_GAME ? dt : -dt) / 0.5f);
     if (gameFade > 0) { cover(gameFade); bursts *= 1 - gameFade; drawGame(t, gameFade); }
-    if (act != NO_ACT && t - actAt > (act == CHEER ? 2.8 : 3.2)) act = NO_ACT;
+    // Now and then the eyes pop up over something else. Not over words, the timer or a game, and never at night.
+    bool room = peeks && mode_ == RUNNING && current != EYES && current != TEXT && !timing && !night && !party && !greeting && game == NO_GAME && act == NO_ACT;
+    if (room && (peekIn -= dt) <= 0) { react(PEEK, t); peekIn = nextPeek(); }
+    if (act != NO_ACT && t - actAt > (act == CHEER ? 2.8 : act == DROOP ? 3.2 : act == PEEK ? 3.7 : act == ZZZ ? 6 : 4.5)) act = NO_ACT;
+    if (mode_ != RUNNING) act = NO_ACT;
     if (act != NO_ACT) acting = act;
     actFade = clamp01(actFade + (act != NO_ACT ? dt : -dt) / 0.3f);
-    if (actFade > 0) { cover(actFade); bursts *= 1 - actFade; drawAct(t, actFade); }
+    if (actFade > 0 && acting == PEEK) drawPeek(t, actFade);
+    else if (actFade > 0) { cover(actFade); bursts *= 1 - actFade; drawAct(t, actFade); }
     partyFade = clamp01(partyFade + (party ? dt : -dt) / 1.5f);
     if (partyFade > 0) { cover(partyFade); bursts = fmaxf(bursts, partyFade); }
     if (bursts > 0) drawFireworks(dt, bursts);
@@ -861,7 +868,7 @@ class Difuse {
     paintEyes(l, f);
   }
 
-  struct Look { float x = 0, y = 0, open = 1, happy = 0, sad = 0, curious = 0, sleepy = 0, surprised = 0, hop = 0; };
+  struct Look { float x = 0, y = 0, open = 1, happy = 0, sad = 0, curious = 0, sleepy = 0, surprised = 0, hop = 0, mad = 0, wink = 0, shake = 0; };
 
   // Draws the chosen pair of eyes. x and y are where they look, from -1 to 1.
   void paintEyes(const Look& l, float f, float size = 1) {
@@ -870,13 +877,14 @@ class Difuse {
                                             {5.6f, 5.4f, 0, 0.8f, 1}, {2.8f, 3.2f, 3.8f, 1.3f, 2.4f}, {2.8f, 3.5f, 3.75f, 1.3f, 2}};
     const Shape& k = SHAPES[eyeKind];
     bool one = eyeKind == CYCLOPS, ball = one || eyeKind == ROUND, lids = ball || eyeKind == CAT;
-    float open = l.open * (1 - 0.6f * l.sleepy) * (eyeKind == DROWSY ? 0.5f + 0.4f * l.surprised + 0.35f * l.happy : 1);
-    float slant = (eyeKind == ANGRY ? 1 - l.happy : 0) * (1 - l.sad) - l.sad;  // above 0 is angry, below is sad
+    float both = l.open * (1 - 0.6f * l.sleepy) * (eyeKind == DROWSY ? 0.5f + 0.4f * l.surprised + 0.35f * l.happy : 1);
+    float slant = fmaxf(l.mad, eyeKind == ANGRY ? 1 - l.happy : 0) * (1 - l.sad) - l.sad;  // above 0 is angry, below is sad
     for (int side = one ? 0 : -1; side <= 1; side += 2) {
+      float open = side >= 0 ? both * (1 - l.wink) : both;
       float near = 1 + 0.13f * side * l.x;  // the eye on the side it looks toward gets bigger
       float wide = k.wide * near * (1 + 0.08f * l.surprised), tall = k.tall * near * (1 + (one ? 0.06f : 0.17f) * l.surprised - 0.12f * l.happy);
       if (l.curious != 0 && !one) tall *= 1 + fabsf(l.curious) * (side * l.curious > 0 ? 0.12f : -0.3f);
-      float x = 7.5f + size * (side * k.gap + k.goX * l.x), y = 7.5f + size * (k.goY * l.y + 1.2f * l.sleepy + tall * (1 - open) * 0.25f) + l.hop;
+      float x = 7.5f + l.shake + size * (side * k.gap + k.goX * l.x), y = 7.5f + size * (k.goY * l.y + 1.2f * l.sleepy + tall * (1 - open) * 0.25f) + l.hop;
       if (!lids) tall = fmaxf(0.55f, tall * open);
       float top = -tall + 1.6f * tall * (1 - open), low = fmaxf(top + 0.9f, tall - 0.4f * tall * (1 - open));  // lids that close over the eye
       for (int i = 0; i < PIXELS; i++) {
@@ -929,11 +937,103 @@ class Difuse {
       l.happy = ease((s - 0.25f) / 0.15f);
       l.hop = 0.6f - 1.7f * l.happy * fabsf(sinf(s * 6.5f));
       sparkle(s, f * l.happy);
+    } else if (acting == LOVE) {  // hearts, beating
+      static const char* HEART[8] = {".##.##.", "###.###", "#######", "#######", ".#####.", "..###..", "...#...", "......."};
+      float beat = fmodf(s, 0.9f), pump = expf(-beat * 8) + (beat > 0.22f ? 0.7f * expf(-(beat - 0.22f) * 8) : 0);
+      float v = f * (0.5f + 0.5f * fminf(1, pump)), lift = 0.5f - 0.8f * fminf(1, pump);
+      for (int y = 0; y < 7; y++) for (int x = 0; x < 7; x++) if (HEART[y][x] == '#')
+        for (int side = 0; side < 2; side++) dot(x + side * 9, y + 4.5f + lift, v, v * 0.03f, v * 0.16f);
+      return;
+    } else if (acting == STARRY || acting == DIZZY) {  // shapes instead of eyes
+      float grow = ease(s / 0.3f);
+      for (int side = -1; side <= 1; side += 2) for (int i = 0; i < PIXELS; i++) {
+        float v = 0;
+        if (hypotf(i % N - 7.5f - side * 3.9f, i / N - 7.5f) > 4.7f) continue;  // too far to matter
+        for (int k = 0; k < 9; k++) {  // nine spots in each light, for smooth edges
+          float px = i % N - 7.5f - side * 3.9f + (k % 3 - 1) / 3.0f, py = i / N - 7.5f + (k / 3 - 1) / 3.0f;
+          float d = hypotf(px, py), a = atan2f(px, -py);
+          if (acting == STARRY) {
+            float turn = fabsf(fmodf(a + side * s * 0.9f + 20 * (float)M_PI, 0.4f * (float)M_PI) / (0.2f * (float)M_PI) - 1);  // 1 at a point, 0 between two
+            v += d < grow * (1.75f + 2.35f * turn * turn);
+          } else v += d < 3.7f * grow && sinf(a + side * (d * 2.0f - s * 7)) > -0.1f;
+        }
+        v *= f / 9;
+        if (v <= 0) continue;
+        if (acting == STARRY) { float glint = 0.75f + 0.25f * wave(s, 7, side); addPlain(i, v * glint, v * 0.5f * glint, v * 0.03f); }
+        else add(i, v * 0.09f, v * 0.09f, v);
+      }
+      if (acting == STARRY) sparkle(s, f * 0.7f);
+      return;
+    } else if (acting == COOL) {  // sunglasses drop on, then catch the light
+      float drop = -12 * (1 - ease(s / 0.45f)), glint = (float)fmod(s, 2.2) * 22 - 14;
+      for (int i = 0; i < PIXELS; i++) {
+        float x = i % N - 7.5f, y = i / N - 5.5f - drop, bar = clamp01(1.3f - fabsf(y));
+        float lens = 0;
+        for (int side = -1; side <= 1; side += 2) {
+          float px = fabsf(x - side * 4) / 3.4f, low = 5.6f * sqrtf(fmaxf(0, 1 - px * px * px));
+          lens = fmaxf(lens, px < 1.1f ? clamp01(0.5f + low - y) * clamp01(0.5f + y) : 0);
+        }
+        float shine = lens * clamp01(1.2f - fabsf(x + y * 0.8f - glint) * 0.7f), v = fmaxf(bar, lens * 0.55f);
+        add(i, f * (v * 0.05f + shine), f * (v * 0.05f + shine), f * fmaxf(v, shine));
+      }
+      return;
+    } else if (acting == LAUGH) {
+      l.happy = ease(s / 0.2f);
+      l.hop = 0.9f - 1.3f * fabsf(sinf(s * 13)) * (0.6f + 0.4f * sinf(s * 2.4f));
+    } else if (acting == CRY) {
+      l.sad = ease(s / 0.4f); l.y = 0.3f; l.hop = -1.6f * l.sad; l.open = 0.8f; l.shake = 0.25f * sinf(s * 17) * l.sad;
+      for (int n = 0; n < 6; n++) {  // tears
+        float p = s * 1.1f + n / 3.0f + (n % 2) * 0.17f, fall = p - floorf(p), v = f * clamp01(s * 2 - 1) * clamp01(fall * 6);
+        float x = 7.5f + (n % 2 ? 1 : -1) * 4.4f, y = 8.5f + 8.5f * fall * fall;
+        dot(x, y, v * 0.35f, v * 0.7f, v); dot(x, y - 0.9f, v * 0.15f, v * 0.35f, v * 0.6f);
+      }
+    } else if (acting == MAD) {
+      l.mad = ease(s / 0.25f); l.shake = 0.5f * sinf(s * 34) * clamp01(s * 3 - 1) * clamp01(1.5f - fmodf(s, 1.6f)); l.y = 0.2f;
+      float keep[3]; memcpy(keep, color, sizeof keep);
+      color[0] = 1; color[1] = 0.04f + 0.1f * (1 - l.mad); color[2] = 0.02f;  // red, whatever the color is
+      paintEyes(l, f);
+      memcpy(color, keep, sizeof keep);
+      return;
+    } else if (acting == SHOCKED) {
+      l.surprised = 1.5f * ease(s / 0.12f); l.shake = 0.35f * sinf(s * 40) * expf(-s * 1.2f); l.hop = -1.2f * expf(-s * 5);
+      l.open = s > 2 ? blinkEvery(s - 2, 0.55f) : 1;  // did that just happen?
+    } else if (acting == WINK) {
+      l.wink = ease((s - 0.7f) / 0.1f) * (1 - ease((s - 1.5f) / 0.15f)) + ease((s - 2.4f) / 0.1f) * (1 - ease((s - 3.2f) / 0.15f));
+      l.x = 0.25f; l.curious = -0.6f * l.wink;
+    } else if (acting == ZZZ) {
+      l.open = 1 - ease(s / 1.2f); l.y = 0.5f; l.hop = 1 + 0.4f * sinf(s * 1.6f);
+      if (s > 1) {  // Z's drift up
+        float p = (s - 1) * 0.6f, rise = p - floorf(p), v = f * sinf(rise * (float)M_PI) * 0.9f, z = 1.2f + 1.2f * rise, x0 = 9 + 3.2f * rise + 0.5f * sinf(rise * 9), y0 = 6.5f - 5.2f * rise;
+        for (int i = 0; i < PIXELS && v > 0; i++) {
+          float x = i % N - x0, y = i / N - y0;
+          if (fabsf(x) > z + 0.5f || fabsf(y) > z + 0.5f) continue;
+          float line = fmaxf(clamp01(1 - fabsf(fabsf(y) - z)), clamp01(1 - fabsf(x + y) * 0.75f));
+          add(i, v * line * 0.5f, v * line * 0.5f, v * line);
+        }
+      }
     } else {
       l.sad = ease(s / 0.4f);
       l.y = 0.75f * ease(s / 0.6f);
       l.x = 0.55f * sinf(s * 3) * ease(s / 0.6f);  // a slow "no"
       l.open = 0.85f * blinkEvery(s + 1, 2.4f);
+    }
+    paintEyes(l, f);
+  }
+
+  // Peek-a-boo: up from the bottom edge, a look each way, then back down
+  float peekIn = 200;
+  float nextPeek() { static const float EVERY[4] = {1e9f, 900, 300, 90}; return EVERY[peeks < 0 || peeks > 3 ? 0 : peeks] * (0.6f + 0.8f * roll()); }
+  void drawPeek(double t, float f) {
+    float s = (float)(t - actAt), up = ease(s / 0.3f) * (1 - ease((s - 3.2f) / 0.25f));
+    Look l;
+    l.x = -0.9f * ease((s - 0.6f) / 0.1f) + 1.8f * ease((s - 1.4f) / 0.12f) - 0.9f * ease((s - 2.2f) / 0.1f);
+    l.open = s > 2.4f ? blinkEvery(s - 2.4f, 9) : 1;
+    l.surprised = 0.6f * ease((s - 2.7f) / 0.1f);  // oh no, you saw
+    l.hop = 4.3f + 9 * (1 - up);
+    if (current == EYES) cover(f);
+    for (int i = 0; i < PIXELS; i++) {  // room for them, fading out toward the top
+      float dark = f * clamp01((i / N - (7.5f + l.hop - 6.2f)) / 2.5f);
+      for (float& v : rgb[i]) v *= 1 - dark;
     }
     paintEyes(l, f);
   }

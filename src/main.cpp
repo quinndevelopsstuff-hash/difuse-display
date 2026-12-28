@@ -27,7 +27,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.21";
+const char* VERSION_NAME = "0.22";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -484,7 +484,7 @@ void shareStatus(bool timeKnown) {
   char textColor[8];
   snprintf(textColor, sizeof textColor, "%02x%02x%02x", difuse.textColor[0], difuse.textColor[1], difuse.textColor[2]);
   j += ",\"text\":" + quoted(difuse.text) + ",\"textColor\":" + quoted(textColor);
-  j += ",\"eyes\":" + String((int)difuse.eyeKind) + ",\"focusEyes\":" + String(difuse.focusEyes ? 1 : 0);
+  j += ",\"eyes\":" + String((int)difuse.eyeKind) + ",\"focusEyes\":" + String(difuse.focusEyes ? 1 : 0) + ",\"peek\":" + String(difuse.peeks);
   // For finding out why it stopped answering, if it ever does
   j += ",\"free\":" + String((int)esp_get_free_heap_size()) + ",\"least\":" + String((int)esp_get_minimum_free_heap_size());
   j += ",\"drops\":" + String(wifiDrops.load()) + ",\"why\":" + String((int)esp_reset_reason());
@@ -600,6 +600,7 @@ void setup() {
   met = prefs.getInt("met", 0);
   difuse.eyeKind = (EyeKind)constrain(prefs.getInt("eyeKind", ROBOT), 0, EYE_KINDS - 1);
   difuse.focusEyes = prefs.getInt("focusEyes", 1);
+  int peek = constrain(prefs.getInt("peek", 2), 0, 3);
 
   WiFi.onEvent(onWifi);
   // Black pictures go out from the start, even with the panel switched off. That keeps stray signals from lighting
@@ -614,6 +615,7 @@ void setup() {
   configTzTime(TIME_ZONE, "pool.ntp.org", "time.nist.gov");
   startServer();
   difuse.shuffle(esp_random());
+  difuse.setPeeks(peek);
   difuse.wake(seconds());
   homeSpan.autoPoll();
 }
@@ -640,6 +642,7 @@ void loop() {
     if (c.what == 'E' && c.value > 0 && c.value < ACTS && difuse.mode() == RUNNING) difuse.react((Act)c.value, t);
     if (c.what == 'C') { difuse.eyeKind = (EyeKind)constrain(c.value, 0, EYE_KINDS - 1); prefs.putInt("eyeKind", difuse.eyeKind); }
     if (c.what == 'B') { difuse.focusEyes = c.value; prefs.putInt("focusEyes", difuse.focusEyes); }
+    if (c.what == 'J') { int v = constrain(c.value, 0, 3); difuse.setPeeks(v); prefs.putInt("peek", v); }
     if (c.what == 'K') difuse.stillPlaying(t);
     if (c.what == 'd' && c.value >= 0 && c.value < DISPLAYS) { difuse.cycling = false; difuse.wake(t); difuse.pick((Display)c.value, t); }
     if (c.what == 'a') { difuse.cycling = true; difuse.wake(t); difuse.pick(difuse.display(), t); }
