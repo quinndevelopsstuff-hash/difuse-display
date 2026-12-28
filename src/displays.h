@@ -10,6 +10,7 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
+// ORB is no display of its own any more. The eyes turn into it when they go exploring. It stays here so the other numbers don't change.
 enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, ANT_FARM, CITY, SCUFFLE, FLOOD, LIGHTNING, CANDLE, DISPLAYS };
 // The Ambiance page's sliders, each 0 to 100. The page and the saved settings go by these numbers.
 enum Tune { STORM_OFTEN, STORM_FLASH, STORM_RAIN, STORM_FAR, CANDLE_FLICKER, CANDLE_SIZE, CANDLE_GLOW, CANDLE_COUNT, FIRE_SIZE, FIRE_SPEED, FIRE_SPARKS, FLY_COUNT, FLY_PACE, FLY_SYNC,
@@ -27,7 +28,7 @@ enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
 // What the cycle shows: every display once, in order, each on or off and with its own time.
 struct Cycle {
   struct Step { uint8_t display; bool on; uint16_t seconds; } steps[DISPLAYS] = {
-    {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
+    {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, false, 15}, {LAVA, true, 30}, {RAIN, true, 30},
     {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30},
     {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30},
     {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}, {ANT_FARM, true, 60}, {CITY, true, 60}, {SCUFFLE, true, 60}, {FLOOD, false, 60}, {LIGHTNING, false, 60}, {CANDLE, true, 60}};
@@ -42,15 +43,18 @@ struct Cycle {
     Cycle fresh, c;
     bool seen[DISPLAYS] = {};
     int count = 0, d, on, secs, used;
+    bool any = false;
     while (count < DISPLAYS && sscanf(text, "%d.%d.%d%n", &d, &on, &secs, &used) == 3) {
       if (d < 0 || d >= DISPLAYS || seen[d] || secs < 5 || secs > 3600) return false;
       seen[d] = true;
-      c.steps[count++] = {(uint8_t)d, on != 0, (uint16_t)secs};
+      c.steps[count++] = {(uint8_t)d, on && d != ORB, (uint16_t)secs};
+      any |= on && d != ORB;
       text += used;
       if (*text == '-') text++;
     }
     if (!count || *text) return false;
     for (auto& s : fresh.steps) if (!seen[s.display]) c.steps[count++] = s;
+    if (!any) c.steps[c.find(EYES)].on = true;  // it was only the orb
     *this = c;
     return true;
   }
@@ -223,7 +227,7 @@ class Difuse {
   void wake(double t) { if (mode_ == ASLEEP || mode_ == STOPPING) { mode_ = BOOTING; since = t; } }
   void sleep(double t) { if (mode_ == BOOTING || mode_ == RUNNING) { from = level; mode_ = STOPPING; since = t; stopTimer(t); } }
   void toggle(double t) { mode_ == ASLEEP || mode_ == STOPPING ? wake(t) : sleep(t); }
-  void show(Display d, double t) { current = d; shownAt = t; }
+  void show(Display d, double t) { current = d == ORB ? EYES : d; shownAt = t; }
   void pick(Display d, double t) { timerHidden = true; show(d, t); }  // someone chose it, so it covers the timer
 
   // Focus timer: the ring drains, then the core flares. It shows until someone picks a display, and flares anyway.
@@ -323,7 +327,6 @@ class Difuse {
         if (numbersFade < 1) drawClock(t, hour, minute, fade[CLOCK] * (1 - numbersFade));
         if (numbersFade > 0) drawDigital(dt, minute, fade[CLOCK] * numbersFade * clamp01(level.core));
       }
-      if (fade[ORB] > 0) drawOrb(t, fade[ORB] * clamp01(level.core));
       if (fade[LAVA] > 0) drawLava(t, fade[LAVA] * clamp01(level.core));
       if (fade[RAIN] > 0) drawRain(dt, fade[RAIN] * clamp01(level.core));
       if (fade[FIRE] > 0) drawFire(t, dt, fade[FIRE] * clamp01(level.core));
@@ -526,26 +529,6 @@ class Difuse {
         float v = blob(i % N, i / N, k.x, k.y, w) * glow;
         addPlain(i, v * h * .75f, v * k.strength * .9f, v * (.55f + h * .45f));
       }
-    }
-  }
-
-  static void orbAt(double t, float& x, float& y) {
-    x = 7.5f + 5.1f * wave(t, .83) + .7f * wave(t, 2.1);
-    y = 7.5f + 5.1f * wave(t, .61, 1.3) + .7f * wave(t, 1.7, M_PI / 2);
-  }
-
-  void drawOrb(double t, float f) {
-    constexpr int TAIL = 10;
-    float x[TAIL], y[TAIL], beat = 1 + 0.28f * wave(t, 2.6);
-    for (int k = 0; k < TAIL; k++) orbAt(t - k * 0.12, x[k], y[k]);
-    for (int i = 0; i < PIXELS; i++) {
-      float px = i % N, py = i / N, tail = 0;
-      for (int k = 1; k < TAIL; k++) {
-        float q = 1 - (float)k / TAIL;
-        tail = fmaxf(tail, blob(px, py, x[k], y[k], 1.5f) * q * sqrtf(q) * 0.6f);
-      }
-      float o = blob(px, py, x[0], y[0], 1.7f * beat), hot = blob(px, py, x[0], y[0], beat);
-      add(i, f * (hot * .6f + tail * .04f), f * (o * .55f + hot * .4f + tail * .3f), f * (o + tail));
     }
   }
 
@@ -1173,11 +1156,89 @@ class Difuse {
   enum Mood { CALM, HAPPY, CURIOUS, SLEEPY, SURPRISED, MOODS };
   float eyesAge = -1, lookX = 0, lookY = 0, goalX = 0, goalY = 0, lookIn = 0, blinkIn = 0, blinkAge = 9, moodIn = 0, feel[MOODS] = {};
   int mood = CALM;
-  struct Look { float x = 0, y = 0, open = 1, happy = 0, sad = 0, curious = 0, sleepy = 0, surprised = 0, hop = 0, mad = 0, wink = 0, shake = 0; };
+  struct Look { float x = 0, y = 0, open = 1, happy = 0, sad = 0, curious = 0, sleepy = 0, surprised = 0, hop = 0, mad = 0, wink = 0, shake = 0;
+    float atX = 7.5f, atY = 7.5f, orb = 0; };  // the middle of the pair, and how far they've melted into one orb
+
+
+  // Exploring: the eyes melt together into an orb, which roams the panel. It opens into small eyes here and there
+  // for a look around, then flies back to the middle and opens all the way.
+  enum Trip { HOME, ROAM, STOP };
+  static constexpr int TAIL = 10, TRAIL = 24;
+  static constexpr float TRAIL_STEP = 0.05f;
+  int trip = HOME, legs = 0, tripKind = 0;
+  float tripLeft = 0, orbX = 7.5f, orbY = 7.5f, orbVX = 0, orbVY = 0, toX = 7.5f, toY = 7.5f, melt = 1, pairSize = 1, nextSize = 1, trailAge = 0, trail[TRAIL][2] = {};
+  bool peeking = false;  // the next place is one to open up at
+
+  void nextPlace() {
+    peeking = legs % 3 == 1;  // every third place gets a proper look
+    for (int tries = 0; tries < 8; tries++) {
+      if (peeking) { toX = 5.2f + 4.6f * roll(); toY = 3.4f + 8.2f * roll(); }  // small eyes still fit here
+      else {
+        toX = 2 + 11 * roll(); toY = 2 + 11 * roll();
+        if (roll() < 0.6f) (roll() < 0.5f ? toX : toY) = roll() < 0.5f ? 1.6f : 13.4f;  // along a wall
+      }
+      if (hypotf(toX - orbX, toY - orbY) > (peeking ? 3.5f : 6)) break;
+    }
+  }
+  void goHome() { trip = HOME; toX = toY = 7.5f; nextSize = 1; tripLeft = 7 + 6 * roll(); }
+
+  void explore(double t, float dt) {
+    if ((night || tripKind != eyeKind) && trip != HOME) goHome();  // bedtime, or someone picked other eyes and wants to see them
+    if (night && tripLeft < 5) tripLeft = 5;
+    tripKind = eyeKind;
+    float far = hypotf(toX - orbX, toY - orbY), before = tripLeft;
+    if (trip != ROAM || far < 1) tripLeft -= dt;
+    if (trip == HOME) {
+      if (before > 0.9f && tripLeft <= 0.9f) {  // first a look at where to go
+        legs = roll() < 0.5f ? 3 : 6; nextPlace();
+        float away = fmaxf(1, hypotf(toX - 7.5f, toY - 7.5f));
+        goalX = (toX - 7.5f) / away; goalY = (toY - 7.5f) / away * 0.85f; lookIn = 1.2f; mood = CALM; moodIn = 5;
+        float x = toX, y = toY; toX = toY = 7.5f; nextX = x; nextY = y;
+      }
+      if (tripLeft <= 0) { trip = ROAM; toX = nextX; toY = nextY; tripLeft = 0.25f; }
+    } else if (tripLeft <= 0) {
+      if (trip == ROAM && peeking) { trip = STOP; tripLeft = 3 + 1.8f * roll(); nextSize = 0.64f; mood = CALM; moodIn = 9; lookIn = 0.8f; goalX = goalY = 0; blinkIn = 1.5f; }
+      else if (--legs <= 0) goHome();
+      else { trip = ROAM; nextPlace(); tripLeft = 0.1f + 0.4f * roll(); }
+    }
+    // It opens once it's nearly there, and doesn't leave before it's an orb
+    bool orb = trip == ROAM || (trip == HOME && hypotf(toX - orbX, toY - orbY) > 1.2f) || nextSize != pairSize || eyesAge < 0.7f;
+    if (melt >= 1) pairSize = nextSize;  // they only change size while they're an orb
+    melt = clamp01(melt + (orb ? dt / 0.8f : -dt / 0.75f));
+    float dx = (toX - orbX) * 3, dy = (toY - orbY) * 3, speed = hypotf(dx, dy), most = 9 * ease((melt - 0.5f) / 0.5f) + 1.5f;
+    if (speed > most) { dx *= most / speed; dy *= most / speed; }
+    if (trip == ROAM && speed > 3) { float sway = 0.45f * wave(t, 2.7); float x = dx; dx -= dy * sway; dy += x * sway; }
+    float turn = 1 - expf(-dt * 4.5f);
+    orbVX += (dx - orbVX) * turn; orbVY += (dy - orbVY) * turn;
+    orbX = fmaxf(1, fminf(14, orbX + orbVX * dt)); orbY = fmaxf(1, fminf(14, orbY + orbVY * dt));
+    for (trailAge += dt; trailAge >= TRAIL_STEP; trailAge -= TRAIL_STEP) { memmove(trail[1], trail[0], sizeof trail - sizeof trail[0]); trail[0][0] = orbX; trail[0][1] = orbY; }
+  }
+  float nextX = 7.5f, nextY = 7.5f;
+
+  void drawOrb(double t, float f) {
+    float x[TAIL], y[TAIL], beat = (1 + 0.28f * wave(t, 2.6)) * (1 + 0.35f * (1 - ease(melt)));
+    x[0] = orbX; y[0] = orbY;
+    for (int k = 1; k < TAIL; k++) {
+      float at = fmaxf(0, (k * 0.12f - trailAge) / TRAIL_STEP), part = at - floorf(at);
+      int n = (int)at < TRAIL - 2 ? (int)at : TRAIL - 2;
+      x[k] = trail[n][0] + (trail[n + 1][0] - trail[n][0]) * part; y[k] = trail[n][1] + (trail[n + 1][1] - trail[n][1]) * part;
+    }
+    for (int i = 0; i < PIXELS; i++) {
+      float px = i % N, py = i / N, tail = 0;
+      for (int k = 1; k < TAIL; k++) {
+        float q = 1 - (float)k / TAIL;
+        tail = fmaxf(tail, blob(px, py, x[k], y[k], 1.5f) * q * sqrtf(q) * 0.6f);
+      }
+      float o = blob(px, py, x[0], y[0], 1.7f * beat), hot = blob(px, py, x[0], y[0], beat);
+      add(i, f * (hot * .6f + tail * .04f), f * (o * .55f + hot * .4f + tail * .3f), f * (o + tail));
+    }
+  }
 
   void drawEyes(double t, float dt, float f) {
-    if (eyesAge < 0) { lookX = lookY = goalX = goalY = 0; lookIn = 1.6f; blinkIn = 1.1f; blinkAge = 9; mood = CALM; moodIn = 7; memset(feel, 0, sizeof feel); eyesAge = 0; }
+    if (eyesAge < 0) { lookX = lookY = goalX = goalY = 0; lookIn = 1.6f; blinkIn = 1.1f; blinkAge = 9; mood = CALM; moodIn = 7; memset(feel, 0, sizeof feel); eyesAge = 0;
+      goHome(); orbX = orbY = 7.5f; orbVX = orbVY = 0; melt = 1; trailAge = 0; for (auto& p : trail) p[0] = p[1] = 7.5f; }  // it arrives as an orb
     eyesAge += dt;
+    explore(t, dt);
     if ((lookIn -= dt) <= 0) {  // pick a new spot, often back at you
       float x = goalX;
       if (mood == SURPRISED || roll() < 0.3f) goalX = goalY = 0;
@@ -1197,14 +1258,18 @@ class Difuse {
 
     Look l;
     l.x = lookX; l.y = lookY; l.happy = feel[HAPPY]; l.curious = feel[CURIOUS] * (goalX < 0 ? -1 : 1); l.sleepy = feel[SLEEPY]; l.surprised = feel[SURPRISED];
-    l.open = (blinkAge < 0.09f ? 1 - blinkAge / 0.09f : ease((blinkAge - 0.12f) / 0.16f)) * ease((eyesAge - 0.4f) / 0.5f);
+    l.open = (blinkAge < 0.09f ? 1 - blinkAge / 0.09f : ease((blinkAge - 0.12f) / 0.16f));
+    l.atX = orbX; l.atY = orbY; l.orb = ease(melt);
+    if (melt > 0.3f) drawOrb(t, f * ease((melt - 0.3f) / 0.55f));
+    if (melt >= 1) return;
     tired = clamp01(tired + (night ? dt : -dt) / 2);
-    if (tired <= 0) { paintEyes(l, f); return; }
+    if (tired <= 0) { paintEyes(l, f, pairSize); return; }
     Look z = sleepyLook(t, dt);  // night mode: each character gets sleepy in its own way
+    z.atX = l.atX; z.atY = l.atY; z.orb = l.orb;
     float a = ease(tired), b = 1 - a;
     float *x = &l.x, *y = &z.x;
     for (size_t k = 0; k < sizeof(Look) / sizeof(float); k++) x[k] = x[k] * b + y[k] * a;
-    paintEyes(l, f * (b + a * sleepyGlow));
+    paintEyes(l, f * (b + a * sleepyGlow), pairSize);
     if (nap > 0.8f && eyeKind != ROBOT) drawZs(napAge, f * a * (nap * 5 - 4) * 0.9f);
   }
 
@@ -1264,25 +1329,30 @@ class Difuse {
     static const Shape SHAPES[EYE_KINDS] = {{2.35f, 3.7f, 3.75f, 1.5f, 2.6f}, {3.2f, 3.2f, 3.8f, 0.5f, 1.2f}, {3.4f, 3.1f, 3.95f, 0.5f, 1.4f},
                                             {5.6f, 5.4f, 0, 0.8f, 1}, {2.8f, 3.2f, 3.8f, 1.3f, 2.4f}, {2.8f, 3.5f, 3.75f, 1.3f, 2}};
     const Shape& k = SHAPES[eyeKind];
+    float away = trip != HOME ? 1 - size : 0, spread = 1 + 0.45f * away, glance = 1 + 1.6f * away;  // small eyes out exploring need a clear gap, and to look around more
     bool one = eyeKind == CYCLOPS, ball = one || eyeKind == ROUND, lids = ball || eyeKind == CAT;
     float both = l.open * (1 - 0.6f * l.sleepy) * (eyeKind == DROWSY ? 0.5f + 0.4f * l.surprised + 0.35f * l.happy : 1);
     float slant = fmaxf(l.mad, eyeKind == ANGRY ? 1 - l.happy : 0) * (1 - l.sad) - l.sad;  // above 0 is angry, below is sad
+    float apart = 1 - l.orb, happy = l.happy * apart, show = f * (1 - ease((l.orb - 0.45f) / 0.5f)), first[PIXELS];
+    slant *= apart; both += (1 - both) * l.orb;
     for (int side = one ? 0 : -1; side <= 1; side += 2) {
       float open = side >= 0 ? both * (1 - l.wink) : both;
       float near = 1 + 0.13f * side * l.x;  // the eye on the side it looks toward gets bigger
       float wide = k.wide * near * (1 + 0.08f * l.surprised), tall = k.tall * near * (1 + (one ? 0.06f : 0.17f) * l.surprised - 0.12f * l.happy);
       if (l.curious != 0 && !one) tall *= 1 + fabsf(l.curious) * (side * l.curious > 0 ? 0.12f : -0.3f);
-      float x = 7.5f + l.shake + size * (side * k.gap + k.goX * l.x), y = 7.5f + size * (k.goY * l.y + 1.2f * l.sleepy + tall * (1 - open) * 0.25f) + l.hop;
+      wide += (2.1f / size - wide) * l.orb; tall += (2.1f / size - tall) * l.orb;
+      float x = l.atX + apart * (l.shake + size * (side * k.gap * spread + k.goX * glance * l.x)), y = l.atY + apart * (size * (k.goY * l.y + 1.2f * l.sleepy + tall * (1 - open) * 0.25f) + l.hop);
       if (!lids) tall = fmaxf(0.55f, tall * open);
       float top = -tall + 1.6f * tall * (1 - open), low = fmaxf(top + 0.9f, tall - 0.4f * tall * (1 - open));  // lids that close over the eye
       for (int i = 0; i < PIXELS; i++) {
         float px = (i % N - x) / size, py = (i / N - y) / size, v, white = 0.09f;
+        if (side < 0) first[i] = 0;
         if (!lids) v = eyeAt(px, py, wide, tall, 0);
         else {
           v = ball ? clamp01(0.5f + (1 - hypotf(px / wide, py / tall)) * wide) : clamp01(0.5f + (tall * (1 - px * px / (wide * wide)) - fabsf(py)) * 0.75f);
           if (v <= 0) continue;
           v *= clamp01(0.5f + py - top) * clamp01(0.5f + low - py);
-          float awake = clamp01(open * 4 - 0.6f);
+          float awake = clamp01(open * 4 - 0.6f) * apart;
           if (ball) {  // a white ball with a colored ring and a dark middle
             float d = hypotf(px - l.x * wide * 0.4f, py - l.y * tall * 0.36f), dark = wide * (0.33f + 0.08f * l.surprised);
             white = 0.62f * (1 - awake * clamp01(0.5f + dark + wide * 0.24f - d));
@@ -1292,12 +1362,14 @@ class Difuse {
             v *= 1 - awake * clamp01(0.5f + (1 - d) * slit * 1.8f);
           }
         }
-        if (l.happy > 0.01f) v *= cheekAt(px, py, wide, tall, l.happy);
+        if (happy > 0.01f) v *= cheekAt(px, py, wide, tall, happy);
         if (slant != 0) {  // a straight lid, low on the inside when angry and on the outside when sad
           float u = one ? -0.2f : fmaxf(-1, fminf(1, side * px / wide));
           v *= clamp01(0.5f + py + tall - tall * 0.44f * fabsf(slant) * (slant > 0 ? 1 - u : 1 + u));
         }
-        if (v > 0) add(i, f * v * white, f * v * white, f * v * (ball ? fmaxf(white, 0.8f) : 1));
+        if (side < 0) first[i] = v;
+        else if (l.orb > 0 && !one) v = fmaxf(0, v - first[i]);  // where they melt together, they don't add up
+        if (v > 0) add(i, show * v * white, show * v * white, show * v * (ball ? fmaxf(white, 0.8f) : 1));
       }
     }
   }
