@@ -16,10 +16,10 @@ inline void outside(float sun, float& day, float& glow) {
   glow = clamp01(1 - edge * 11);
 }
 
-// Ant farm. The ants dig one new spot about every 9 minutes, whether or not anyone is watching. Once there are a lot
+// Ant farm. The ants dig one new spot every 10 minutes or so, whether or not anyone is watching. Once there are a lot
 // of tunnels, the oldest ones cave in, so it never stops changing.
 struct Ants {
-  static constexpr int DEEP = 13, TOP = 3, CREW = 7, MOST = 72;  // TOP: which row of lights the dirt starts at
+  static constexpr int DEEP = 16, CREW = 7, MOST = 88;
   static constexpr float DIG_EVERY = 540;
   uint8_t age[DEEP][N] = {};  // 0 is dirt. Tunnels count up from 1, oldest first.
   int count = 0;
@@ -31,7 +31,7 @@ struct Ants {
   struct Ant { int x, y, fromX, fromY, toX, toY, siteX, siteY; float go, wait, pace; uint8_t job, load, far[DEEP + 1][N]; } crew[CREW];
 
   float roll() { dice ^= dice << 13; dice ^= dice >> 17; dice ^= dice << 5; return (dice >> 8) / 16777216.0f; }
-  bool open(int x, int y) const { return x >= 0 && x < N && y >= -1 && y < DEEP && (y == -1 || age[y][x]); }  // y -1 is the grass
+  bool open(int x, int y) const { return x >= 0 && x < N && y >= -1 && y < DEEP && (y == -1 || age[y][x]); }  // y -1 is above ground, just out of sight
   bool dug(int x, int y) const { return x >= 0 && x < N && y >= 0 && y < DEEP && age[y][x]; }
   int beside(int x, int y) const { return dug(x - 1, y) + dug(x + 1, y) + dug(x, y - 1) + dug(x, y + 1); }
 
@@ -96,7 +96,7 @@ struct Ants {
     for (int y = 0; y < 3; y++) dig(x2, y);
     digNow(24);
   }
-  void settle() {  // everyone starts on the grass
+  void settle() {  // everyone comes in from the top
     count = 0;
     for (auto& r : age) for (uint8_t a : r) count += a > 0;
     for (int n = 0; n < CREW; n++) {
@@ -133,7 +133,7 @@ struct Ants {
     for (auto& o : crew) digging |= o.job == DIG;
     int fx = 0, fy = 0;
     if (digIn <= 0 && !digging && a.load == NOTHING && site(a.siteX, a.siteY, fx, fy)) { digIn = DIG_EVERY * (0.6f + 0.8f * roll()); send(a, fx, fy, DIG); a.wait = 0.2f; }
-    else if (a.y >= 0 && roll() < 0.4f) send(a, (int)(roll() * N) % N, -1, WANDER);
+    else if (a.y >= 0 && roll() < 0.15f) send(a, (int)(roll() * N) % N, -1, WANDER);
     else anywhere(a, a.load == FOOD ? 5 : 0);
   }
   void step(float dt) {
@@ -152,24 +152,20 @@ struct Ants {
       a.fromX = a.x; a.fromY = a.y; a.x = bx; a.y = by; a.go = 0;
     }
   }
-  void draw(float (*rgb)[3], float f, double t, float sun) const {
-    float day, glow; outside(sun, day, glow);
+  void draw(float (*rgb)[3], float f, double t) const {
     for (int i = 0; i < PIXELS; i++) {
-      int x = i % N, y = i / N - TOP;
-      float c[3];
-      if (y < -1) { float up = 1 - i / N / 3.0f; c[0] = 0.006f + 0.05f * day + 0.45f * glow * (1 - 0.6f * up); c[1] = 0.012f + 0.26f * day + 0.10f * glow; c[2] = 0.05f + 0.5f * day; }
-      else if (y == -1) { float g = 0.6f + 0.4f * grain(x, 99), light = 0.25f + 0.75f * day; c[0] = 0.03f * g * light; c[1] = 0.34f * g * light; c[2] = 0.02f * g * light; }
-      else if (age[y][x]) { c[0] = 0.004f; c[1] = 0.002f; c[2] = 0.002f; }
-      else { float g = (0.72f + 0.5f * grain(x, y)) * (1 - 0.032f * y); c[0] = 0.27f * g; c[1] = 0.088f * g; c[2] = 0.013f * g; }
-      for (int k = 0; k < 3; k++) rgb[i][k] += f * c[k];
+      int x = i % N, y = i / N;
+      float g = 0.82f + 0.36f * grain(x, y);
+      if (age[y][x]) { rgb[i][0] += f * 0.006f; rgb[i][1] += f * 0.003f; rgb[i][2] += f * 0.001f; }
+      else { rgb[i][0] += f * 0.25f * g; rgb[i][1] += f * 0.155f * g; rgb[i][2] += f * 0.062f * g; }  // beige sand
     }
     for (auto& a : crew) {
-      float p = a.go < 1 ? a.go : 1, x = a.fromX + (a.x - a.fromX) * p, y = a.fromY + (a.y - a.fromY) * p + TOP;
+      float p = a.go < 1 ? a.go : 1, x = a.fromX + (a.x - a.fromX) * p, y = a.fromY + (a.y - a.fromY) * p;
       bool work = a.job == DIG && a.x == a.toX && a.y == a.toY && a.go >= 1;
       if (work) { x += 0.3f * sinf((float)fmod(t * 14, 2 * M_PI)) + 0.25f * (a.siteX - a.x); y += 0.25f * (a.siteY - a.y); }
-      speck(rgb, x, y, 1, 0.62f, 0.2f, f * 0.95f);
-      if (a.load == FOOD) speck(rgb, x, y - 0.6f, 0.15f, 1, 0.1f, f * 0.6f);
-      if (a.load == SOIL) speck(rgb, x, y - 0.6f, 1, 0.3f, 0.05f, f * 0.5f);
+      speck(rgb, x, y, 0.58f, 0.002f, 0.001f, f);  // dark red
+      if (a.load == FOOD) speck(rgb, x, y - 0.6f, 0.05f, 0.5f, 0.02f, f * 0.5f);
+      if (a.load == SOIL) speck(rgb, x, y - 0.6f, 0.5f, 0.32f, 0.13f, f * 0.6f);
     }
   }
   static void speck(float (*rgb)[3], float x, float y, float r, float g, float b, float f) {

@@ -305,7 +305,7 @@ class Difuse {
       if (fade[HYPERSPACE] > 0) drawHyperspace(dt, fade[HYPERSPACE] * clamp01(level.core)); else jumpAt = -1;
       if (fade[AQUARIUM] > 0) drawAquarium(t, dt, fade[AQUARIUM] * clamp01(level.core)); else swimming = false;
       ants.step(dt);  // they never stop
-      if (fade[ANT_FARM] > 0) ants.draw(rgb, fade[ANT_FARM] * clamp01(level.core), t, sunNow());
+      if (fade[ANT_FARM] > 0) ants.draw(rgb, fade[ANT_FARM] * clamp01(level.core), t);
       if (fade[CITY] > 0) { city.step(dt, hourNow < 0 ? 20 : hourNow); city.draw(rgb, fade[CITY] * clamp01(level.core), t, sunNow()); } else city.built = false;
       if (fade[SAND] > 0) drawSand(t, dt, fade[SAND] * clamp01(level.core));
       if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));

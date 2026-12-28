@@ -46,7 +46,7 @@ The LEDs sit 0.4 inches behind the front, and these two play with that. Near thi
 
 ## Ant farm, City and Beat maker
 
-The ants dig one new spot about every 9 minutes, all day and night, and the farm is saved. In the City, windows turn on and off with the real time of day. Beat maker is in Games: your phone plays the sound, and Difuse lights up with it.
+The ants dig one new spot every 10 minutes or so, all day and night, and the farm is saved. In the City, windows turn on and off with the real time of day. Beat maker is in Games: your phone plays the sound, and Difuse lights up with it.
 
 ## Updating
 

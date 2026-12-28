@@ -27,7 +27,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.28";
+const char* VERSION_NAME = "0.29";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -538,9 +538,10 @@ void onWifi(WiFiEvent_t event, WiFiEventInfo_t info) {
 struct SavedAnts { uint32_t at; uint8_t age[Ants::DEEP][N]; };
 uint32_t antsLeftAt = 0;   // when the saved farm was saved, until the time since then has been dug
 void loadAnts() {
-  SavedAnts saved;
+  SavedAnts saved = {};
   difuse.ants.dice = esp_random() | 1;
-  if (prefs.getBytes("ants", &saved, sizeof saved) != sizeof saved) { difuse.ants.found(esp_random()); return; }
+  size_t got = prefs.getBytes("ants", &saved, sizeof saved);
+  if (got != sizeof saved && got != 4 + 13 * N) {  // version 0.28 saved 13 rows, and those still fit difuse.ants.found(esp_random()); return; }
   memcpy(difuse.ants.age, saved.age, sizeof saved.age);
   difuse.ants.settle();
   antsLeftAt = saved.at;
