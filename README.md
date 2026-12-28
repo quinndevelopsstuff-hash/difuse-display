@@ -36,6 +36,10 @@ They also cheer or droop when a game ends, and keep you company inside the ring 
 
 The buttons under the brightness slider send a feeling, like love, mad, dizzy or cool. With Peek-a-boo on, the eyes sometimes pop up at the bottom of another display and duck back down. Not at night.
 
+## Games
+
+In Displays, tap Games. Stacker and Blocks run on Difuse itself, with your phone as the controller. Color memory, Flood, Color match and Lights out are there too. Ask Difuse answers yes or no questions.
+
 ## Updating
 
 While an update comes in over WiFi, two eyes watch a bar fill up, then smile. The new version starts a moment later.

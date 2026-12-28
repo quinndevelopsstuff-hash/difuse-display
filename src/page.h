@@ -41,10 +41,16 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 .tile[data-d="11"],.tile[data-d="19"],.tile[data-d="20"]{order:1}.tile canvas{position:absolute;inset:0}.tile[aria-pressed=true]:after{content:"";position:absolute;inset:0;border:3px solid #fff;border-radius:30px}
 .tile span{position:absolute;left:0;right:0;bottom:0;padding:24px 16px 13px;background:linear-gradient(#0000,#08080ce0 55%)}b{display:block;font-weight:600}.tile small,.set small{display:block;font-size:14px;color:#dcdde5}
 #play,#make{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:72px;padding:12px 22px 12px 20px;margin-bottom:14px;border-radius:28px;background:var(--card);text-align:left}#play small,#make small{display:block;font-size:14px;color:#dcdde5}
-#gameShot{width:min(200px,48vw,21vh);border-radius:26px}.shot.board{position:relative;width:min(100%,max(180px,calc(100vh - var(--used))));width:min(100%,max(180px,calc(100svh - var(--used) - var(--top) - var(--low))));touch-action:manipulation}.gameSay{text-align:center;min-height:23px;margin-bottom:14px}
+@keyframes blink{0%,93%,100%{transform:none}96%{transform:scaleY(.1)}}
+.look{display:grid;grid-template-columns:auto auto 1fr;align-items:center;gap:8px;min-height:96px;padding:18px 24px;margin-bottom:14px;border-radius:28px;background:var(--card)}.look i{width:17px;height:30px;border-radius:8px;background:#37a5f0;animation:blink 4s infinite}.look b{margin-left:14px;font-size:20px;line-height:1.25}
+.pads button,#drop{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#drop{width:100%;height:clamp(200px,42vh,380px);border-radius:40px;font-size:30px;font-weight:600;margin-bottom:14px}#drop:active{transform:scale(.98)}
+.pads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}.pads button{height:clamp(76px,13.5vh,120px);border-radius:28px;background:var(--key);font-size:14px;font-weight:500;display:grid;place-items:center;align-content:center;gap:6px}.pads button:active{background:#fff;color:var(--bg)}.pads svg,.pads span{pointer-events:none}.pads .wide{grid-column:span 2}
+@media (prefers-reduced-motion:reduce){.look i{animation:none}}
+#answer{min-height:90px;display:grid;place-items:center;text-align:center;font-size:30px;font-weight:600;margin-bottom:14px}
+.shot.board{position:relative;width:min(100%,max(180px,calc(100vh - var(--used))));width:min(100%,max(180px,calc(100svh - var(--used) - var(--top) - var(--low))));touch-action:manipulation}.gameSay{text-align:center;min-height:23px;margin-bottom:14px}
 #floodKeys{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}#floodKeys button{height:60px;border-radius:22px;background:var(--c)}#floodKeys button:disabled{opacity:.22}
 .mix{display:grid;grid-template-columns:54px 1fr 84px;align-items:center;gap:10px;min-height:48px}.mix output{text-align:right;font-size:14px;color:var(--dim)}.mix input::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--c) var(--at,50%),#454756 0)}.mix input::-moz-range-track{background:linear-gradient(90deg,var(--c) var(--at,50%),#454756 0)}#mixers{margin-bottom:10px}
-#lightPads{position:absolute;inset:0;display:grid;grid-template:repeat(4,1fr)/repeat(4,1fr)}#lightPads button{background:none;border-radius:20px;outline-offset:-5px}
+#lightPads{position:absolute;inset:0;display:grid;grid-template:repeat(4,1fr)/repeat(4,1fr)}#lightPads{gap:10px}#lightPads button{background:var(--key);border-radius:22px}#lightPads button:active{background:#fff}
 #feelings{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:14px;padding:10px;border-radius:28px;background:var(--card)}#feelings button{height:50px;padding:0;border-radius:22px;background:none;font-size:27px;line-height:1}#feelings button:active{background:var(--key);transform:scale(1.15)}
 #kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}#kinds button{height:56px;padding:0}
 #gameSay{text-align:center;min-height:23px;margin-bottom:14px}#pads{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}#pads button{height:clamp(56px,10.5vh,110px);border-radius:26px;background:var(--c);opacity:.28;transition:opacity .12s}#pads.on button{opacity:.62}#pads button.lit,#pads.on button:active{opacity:1}
@@ -83,23 +89,32 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 <div id="feelings" role="group" aria-label="Send a feeling"></div>
 </section>
 
-<section class="view" id="displays" hidden><div class="head"><h1 tabindex="-1">Displays</h1><button class="flip" id="cycling2" aria-pressed="false">Cycle</button></div><button id="play"><span><b>Games</b><small>Four to play, with your phone as the controller</small></span><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M7 4.500v13l10-6.500z"/></svg></button><button id="make"><span><b>Draw</b><small>Drawings, photos and text of your own</small></span><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 18l1-4.500L14.500 4a2.120 2.120 0 0 1 3 3L8 16.500z"/></svg></button><div class="grid" id="tiles"></div></section>
+<section class="view" id="displays" hidden><div class="head"><h1 tabindex="-1">Displays</h1><button class="flip" id="cycling2" aria-pressed="false">Cycle</button></div><button id="play"><span><b>Games</b><small>Six to play, and Difuse answers your questions</small></span><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M7 4.500v13l10-6.500z"/></svg></button><button id="make"><span><b>Draw</b><small>Drawings, photos and text of your own</small></span><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 18l1-4.500L14.500 4a2.120 2.120 0 0 1 3 3L8 16.500z"/></svg></button><div class="grid" id="tiles"></div></section>
 
 <section class="view" id="d-games" hidden><h1 tabindex="-1" style="margin-bottom:16px">Games</h1><div class="grid" id="games"></div></section>
 
 <section class="view" id="d-flood" hidden><div class="head" style="margin-bottom:12px"><h1 tabindex="-1">Flood</h1><span class="dim" id="floodPar" style="text-align:right"></span></div>
-<div class="shot board" style="--used:404px"><canvas width="480" height="480" aria-hidden="true"></canvas></div><p class="gameSay" id="floodSay" role="status"></p><div id="floodKeys"></div><button class="big white" id="floodNew">New board</button></section>
+<div class="look"><i></i><i></i><b>Look at Difuse to play</b></div><p class="gameSay" id="floodSay" role="status"></p><div id="floodKeys"></div><button class="big white" id="floodNew">New board</button></section>
 
 <section class="view" id="d-match" hidden><div class="head" style="margin-bottom:12px"><h1 tabindex="-1">Color match</h1><span class="dim" id="matchBest" style="text-align:right"></span></div>
-<div class="shot board" style="--used:496px"><canvas width="480" height="480" aria-hidden="true"></canvas></div><p class="gameSay" id="matchSay" role="status"></p><div id="mixers"></div><button class="big white" id="matchGo">Check</button></section>
+<div class="look"><i></i><i></i><b>Look at Difuse to play</b></div><p class="gameSay" id="matchSay" role="status"></p><div id="mixers"></div><button class="big white" id="matchGo">Check</button></section>
 
 <section class="view" id="d-lights" hidden><div class="head" style="margin-bottom:12px"><h1 tabindex="-1">Lights out</h1><span class="dim" id="lightsLevel" style="text-align:right"></span></div>
-<div class="shot board" style="--used:330px"><canvas width="480" height="480" aria-hidden="true"></canvas><div id="lightPads"></div></div><p class="gameSay" id="lightsSay" role="status"></p><button class="big white" id="lightsGo">Start over</button></section>
+<div class="look"><i></i><i></i><b>Look at Difuse to play</b></div><div class="shot board" style="--used:460px;background:none"><div id="lightPads"></div></div><p class="gameSay" id="lightsSay" role="status"></p><button class="big white" id="lightsGo">Start over</button></section>
 
 <section class="view" id="d-game" hidden><div class="head" style="margin-bottom:12px"><h1 tabindex="-1">Color memory</h1><span class="dim" id="best" style="text-align:right"></span></div>
-<div class="shot" id="gameShot"><canvas id="c3" width="480" height="480"></canvas></div><p id="gameSay" role="status">Watch Difuse, then repeat the pattern.</p>
+<div class="look"><i></i><i></i><b>Look at Difuse to play</b></div><p id="gameSay" role="status">Watch Difuse, then repeat the pattern.</p>
 <div id="pads"><button aria-label="Blue, top left" style="--c:#2f9bff"></button><button aria-label="Pink, top right" style="--c:#ff4f93"></button><button aria-label="Orange, bottom left" style="--c:#ffa22e"></button><button aria-label="Green, bottom right" style="--c:#35d96b"></button></div>
 <button class="big white" id="gameGo">Start</button></section>
+
+<section class="view" id="d-stack" hidden><div class="head" style="margin-bottom:12px"><h1 tabindex="-1">Stacker</h1><span class="dim" id="stackBest" style="text-align:right"></span></div><div class="look"><i></i><i></i><b>Look at Difuse to play</b></div>
+<p class="gameSay" id="stackSay" role="status"></p><button class="white" id="drop">Start</button></section>
+
+<section class="view" id="d-blocks" hidden><div class="head" style="margin-bottom:12px"><h1 tabindex="-1">Blocks</h1><span class="dim" id="blocksBest" style="text-align:right"></span></div><div class="look"><i></i><i></i><b>Look at Difuse to play</b></div>
+<p class="gameSay" id="blocksSay" role="status"></p><div class="pads" id="blockPads"><button data-m="0"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg><span>Left</span></button><button data-m="2"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.500-5.800M20 3v5h-5"/></svg><span>Turn</span></button><button data-m="1"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg><span>Right</span></button><button data-m="4"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13M6 13l6 6 6-6"/></svg><span>Down</span></button><button data-m="3" class="wide"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M7 9l5 5 5-5M5 20h14"/></svg><span>Drop</span></button></div><button class="big white" id="blocksGo">Start</button></section>
+
+<section class="view" id="d-ask" hidden><h1 tabindex="-1" style="margin-bottom:12px">Ask Difuse</h1><div class="look"><i></i><i></i><b>Look at Difuse</b></div>
+<p class="gameSay" id="askSay">Ask a yes or no question out loud, then tap.</p><p id="answer" role="status"></p><button class="big white" id="askGo">Ask</button></section>
 
 <section class="view" id="d-draw" hidden><div class="head" style="margin-bottom:12px"><div><h1 tabindex="-1">Draw</h1><span class="dim small" id="where"></span></div><div class="two" id="kind" role="group" aria-label="What to make"><button data-k="0" aria-pressed="true">Drawing</button><button data-k="1" aria-pressed="false">Photos</button><button data-k="2" aria-pressed="false">Text</button></div></div>
 <div id="drawing">
@@ -158,9 +173,9 @@ const NAMES=['Clock','WiFi','Orb','Lava lamp','Matrix rain','Fireplace','Ripples
 // ---------- tabs ----------
 let tab='now',open='';
 const BACK='<button class="back"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.500 4 6.500 10l6 6"/></svg>Settings</button>';
-const UP={games:'',draw:'',game:'games',flood:'games',match:'games',lights:'games'};   // where Back goes from each game
+const UP={games:'',draw:'',game:'games',flood:'games',match:'games',lights:'games',stack:'games',blocks:'games',ask:'games'};   // where Back goes from each game
 for(const v of document.querySelectorAll('[id^=d-]'))v.insertAdjacentHTML('afterbegin',BACK.replace('Settings',UP[v.id.slice(2)]===''?'Displays':UP[v.id.slice(2)]!=null?'Games':'Settings'));
-function go(t,d=''){if(open=='game'&&d!='game')stopGame();if(PLAY[open]&&d!=open)quitBoard();tab=t;open=d;for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=(d?'d-'+d:t);
+function go(t,d=''){if(open=='game'&&d!='game')stopGame();if(PLAY[open]&&d!=open)quitBoard();if(LIVE[open]&&d!=open)stopLive();tab=t;open=d;for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=(d?'d-'+d:t);
  for(const b of $('nav').children)b.dataset.t==t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  scrollTo(0,0);if(t=='displays')drawTiles();if(d=='draw'){loadArt();loadPhotos()}else stopCrop();if(d=='cycle')drawSteps();if(last)show(last)}
 $('nav').onclick=e=>{const t=e.target.dataset.t;if(t){go(t)}};
@@ -211,7 +226,7 @@ function play(now){requestAnimationFrame(play);if(offset===null||!q.length||now-
  const a=q[0],b=q[1]||a;if(at<a.ms)return;
  if(at>q[q.length-1].ms+60){if(q.length<3)lag=Math.min(1200,lag+15);return}   // ran dry: keep a bit more in hand
  const k=b.ms>a.ms?Math.min(1,(at-a.ms)/(b.ms-a.ms)):0;for(let i=0;i<768;i++)mix[i]=a.p[i]+(b.p[i]-a.p[i])*k;
- if(tab=='now')draw(mix,$('c'));else if(open=='draw'){if(making==2)draw(mix,$('live'))}else if(open=='panel')draw(mix,$('c2'),$('bare').checked);else if(open=='eyes')draw(mix,$('c4'));else if(open=='game')draw(mix,$('c3'));else if(tab=='displays'&&last&&last.mode==2&&!last.timerShown&&!last.test)draw(mix,$('tiles').children[last.display].firstChild);
+ if(tab=='now')draw(mix,$('c'));else if(open=='draw'){if(making==2)draw(mix,$('live'))}else if(open=='panel')draw(mix,$('c2'),$('bare').checked);else if(open=='eyes')draw(mix,$('c4'));else if(tab=='displays'&&last&&last.mode==2&&!last.timerShown&&!last.test)draw(mix,$('tiles').children[last.display].firstChild);
  if(shown%3==0)wash(mix);drawn=now;shown++}
 requestAnimationFrame(play);
 // ---------- drawing ----------
@@ -359,12 +374,9 @@ function stopGame(){if(playing&&game.state)send('G',0);playing=false;game.state=
 // ---------- games that run here on the phone ----------
 // Each one draws its own 16x16 picture. It shows here right away, and the board shows the same thing.
 const PLAY={flood:()=>newFlood(),match:()=>newMatch(),lights:()=>newLights()};
-let board=new Uint8Array(768),seen=new Float32Array(768),boardDirty=false,boardSending=false,boardOn=false,easing=false;
+let board=new Uint8Array(768),boardDirty=false,boardSending=false,boardOn=false;
 const spot16=(p,x,y,c)=>p.set(c,(y*N+x)*3),keep=(k,v)=>{try{if(v===undefined)return+localStorage.getItem(k)||0;localStorage.setItem(k,v)}catch(e){return 0}};
-function easeBoard(){const c=PLAY[open]&&document.querySelector('#d-'+open+' canvas');if(!c){easing=false;return}
- let far=0;for(let i=0;i<768;i++){const d=board[i]-seen[i];seen[i]+=Math.abs(d)<1?d:d*.3;far=Math.max(far,Math.abs(d))}
- draw(seen.map(v=>v*.55),c);easing=far>=1;if(easing)requestAnimationFrame(easeBoard)}
-async function showBoard(p){board=p;boardOn=true;if(!easing){easing=true;requestAnimationFrame(easeBoard)}boardDirty=true;if(boardSending)return;boardSending=true;
+async function showBoard(p){board=p;boardOn=true;boardDirty=true;if(boardSending)return;boardSending=true;
  while(boardDirty&&boardOn){boardDirty=false;try{await get('/play',{method:'POST',body:board.slice()});await wait(50)}catch(e){boardDirty=true;await wait(500)}}
  boardSending=false;if(!boardOn)send('G',0)}
 function quitBoard(){clearTimeout(party);clearTimeout(reactIn);if(boardOn){boardOn=false;if(!boardSending)send('G',0)}}
@@ -386,7 +398,6 @@ function drawFlood(){const done=tilesNow.every(c=>c==tilesNow[0]);$('floodPar').
 $('floodKeys').innerHTML=FLOOD.map(([n,c],i)=>`<button data-i="${i}" aria-label="${n}" style="--c:rgb(${c.map(v=>Math.round(255*Math.pow(v/255,1/2.2)))})"></button>`).join('');
 function flood(c){clearTimeout(reactIn);if(c==tilesNow[0]||tilesNow.every(x=>x==tilesNow[0]))return;tilesNow=floodTo(tilesNow,c)[0];moves++;drawFlood();const p=floodPicture(tilesNow);if(tilesNow.every(x=>x==c)){cheer(p);react(moves<=parMoves+2,1100)}else showBoard(p)}
 $('floodKeys').onclick=e=>{if(e.target.dataset.i)flood(+e.target.dataset.i)};$('floodNew').onclick=newFlood;
-document.querySelector('#d-flood canvas').onclick=e=>{const b=e.target.getBoundingClientRect();flood(tilesNow[Math.min(7,(e.clientY-b.top)/b.height*T|0)*T+Math.min(7,(e.clientX-b.left)/b.width*T|0)])};
 // Color match: the top half is the target, the bottom half is your mix
 const lamp=v=>Math.pow(v/100,2.2),MIX=[['Red','#ff5a4d'],['Green','#35d96b'],['Blue','#4d9bff']];let goal=[0,0,0],mixed=[50,50,50],turnNo=0,points=0,checked=false;
 $('mixers').innerHTML=MIX.map(([n,c],i)=>`<div class="mix" style="--c:${c}"><label for="mix${i}">${n}</label><input id="mix${i}" type="range" min="0" max="100" step="5" value="50"><output for="mix${i}"></output></div>`).join('');
@@ -416,20 +427,46 @@ function drawLights(){$('lightsLevel').textContent='Level '+level;const n=`${tap
 $('lightPads').innerHTML='<button></button>'.repeat(16);
 $('lightPads').onclick=e=>{const i=[...$('lightPads').children].indexOf(e.target);if(i<0||!lights)return;lights^=FLIPS[i];taps++;if(!lights)keep('lightsLevel',level+1);drawLights();if(lights)showBoard(lightsPicture());else{cheer(lightsPicture());react(true,1100)}};
 $('lightsGo').onclick=()=>{if(lights){lights=startLights;taps=0;drawLights();showBoard(lightsPicture())}else{level++;dealLights()}};
+// ---------- games that run on Difuse, with this phone as the controller ----------
+const LIVE={stack:{n:2,state:7,say:(r,o)=>o?`It fell. You stacked ${r}.`:`${r} high`,idle:'Tap to drop. Line it up with the tower.'},blocks:{n:3,state:8,say:(r,o)=>(o?'Game over. ':'')+(r==1?'1 line':r+' lines'),idle:'Fill a row to clear it.'}};
+let live=null,overSince=0,tapsWaiting=0;   // live: what the board last said about the game it's running
+const liveOn=()=>live&&!live.got;
+function drawLive(){const k=LIVE[open];if(!k)return;const on=liveOn();$(open+'Say').textContent=live?k.say(live.round,live.got):k.idle;if(live&&live.best||best_[open])$(open+'Best').textContent='Best: '+(best_[open]=Math.max(best_[open]||0,live?live.best:0));
+ if(open=='stack')$('drop').textContent=on?'Drop':live?'Play again':'Start';else $('blocksGo').textContent=on?'Stop':live?'Play again':'Start'}
+const best_={};
+async function startLive(){const mine=open,k=LIVE[mine];live={round:0,got:0,best:best_[mine]||0};drawLive();const run=live;
+ try{await get('/do?c=G&v='+k.n,{method:'POST'})}catch(e){live=null;drawLive();return toast("That didn't reach Difuse. Try again.")}
+ await wait(250);while(live&&open==mine&&(live===run||live.of===run)){if(!document.hidden)try{const g=JSON.parse(await get('/game'));if(!live||open!=mine||live!==run&&live.of!==run)return;if(g.state!=k.state){live=live.got?live:null;drawLive();return}if(g.got&&!live.got)overSince=performance.now();live={...g,of:run};drawLive();if(g.got)return}catch(e){}await wait(250)}}
+function stopLive(){if(live)send('G',0);live=null;clearInterval(repeat)}
+const press=m=>{tapsWaiting++;get('/do?c=X&v='+m,{method:'POST'}).catch(()=>{}).finally(()=>tapsWaiting--)};
+const fresh=()=>performance.now()-overSince>900;   // so a late tap doesn't start a new game
+function dropIt(){if(liveOn())press(0);else if(fresh())startLive()}
+$('drop').onpointerdown=e=>{e.preventDefault();dropIt()};$('drop').onclick=e=>{if(!e.detail)dropIt()};
+$('blocksGo').onclick=()=>{if(liveOn()){stopLive();drawLive()}else if(fresh())startLive()};
+let repeat=0;   // left, right and down repeat while held
+for(const b of $('blockPads').children){const m=+b.dataset.m;b.onpointerdown=e=>{e.preventDefault();clearInterval(repeat);if(!liveOn())return;press(m);if(m==2||m==3)return;const at=performance.now();repeat=setInterval(()=>{if(performance.now()-at>230&&tapsWaiting<2)liveOn()?press(m):clearInterval(repeat)},m==4?60:85)};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>clearInterval(repeat);b.onclick=e=>{if(!e.detail&&liveOn())press(m)}}
+addEventListener('keydown',e=>{if(open!='blocks'||!liveOn())return;const m={ArrowLeft:0,ArrowRight:1,ArrowUp:2,ArrowDown:4,' ':3}[e.key];if(m!=null&&!(e.target.closest('button')&&e.key==' ')){e.preventDefault();press(m)}});
+// Ask Difuse. The same list as ANSWER in displays.h.
+const ANSWER=['Yes','Yep','For sure','Totally','Oh yeah','No','Nah','No way','Nope','As if','Maybe','Who knows','Try again'];let asking=0,lastAnswer=-1;
+$('askGo').onclick=()=>{if(last&&last.mode!=2)return toast('Difuse is asleep. Tap the picture on Now to wake it.');let i;do{const r=Math.random();i=r<.42?any(5):r<.84?5+any(5):10+any(3)}while(i==lastAnswer);lastAnswer=i;const mine=++asking;$('askGo').disabled=true;$('answer').textContent='';$('askSay').textContent='Thinking...';send('Q',i);
+ setTimeout(()=>{if(mine!=asking)return;$('answer').textContent=ANSWER[i];$('askSay').textContent='Ask a yes or no question out loud, then tap.';$('askGo').disabled=false},5200)};
 // The list
-const GAMES=[['game','Color memory','Repeat the pattern'],['flood','Flood','Fill it with one color'],['match','Color match','Mix the same color'],['lights','Lights out','Turn them all off']];
+const GAMES=[['stack','Stacker','Drop it on the tower'],['blocks','Blocks','Fill a row to clear it'],['game','Color memory','Repeat the pattern'],['flood','Flood','Fill it with one color'],['match','Color match','Mix the same color'],['lights','Lights out','Turn them all off'],['ask','Ask Difuse','Yes, no or maybe']];
 $('games').innerHTML=GAMES.map(([d,n,s])=>`<button class="tile" data-d="${d}"><canvas width="200" height="200"></canvas><span><b>${n}</b><small>${s}</small></span></button>`).join('');
 let listed=false;function drawGames(){if(listed)return;listed=true;const box=(p,x,y,s,c)=>{for(let j=0;j<s;j++)for(let i=0;i<s;i++)spot16(p,x+i,y+j,c)};
  const a=new Uint8Array(768);[[0,30,75],[70,6,26],[255,122,0],[4,60,12]].forEach((c,i)=>box(a,i%2*8+1,(i>>1)*8+1,6,i==2?c:c.map(v=>v*.5)));
  const f=floodPicture([0,0,0,3,1,1,4,2, 0,0,0,0,3,1,4,4, 2,0,0,0,0,3,3,1, 2,2,4,0,0,0,1,1, 1,2,4,4,0,3,2,2, 1,1,3,4,2,2,2,0, 4,1,3,3,1,4,0,0, 4,4,2,3,3,4,4,1]);
  const m=new Uint8Array(768);for(let i=0;i<256;i++)m.set(i>>4<7?[200,60,8]:[190,90,60],i*3);
  const l=new Uint8Array(768);for(let i=0;i<16;i++)box(l,i%4*4,(i>>2)*4,3,0x04e4>>i&1?[255,120,10]:[3,5,14]);
- [a,f,m,l].forEach((p,i)=>draw(Float32Array.from(p,v=>v*.55),$('games').children[i].firstChild))}
+ const k=new Uint8Array(768),row=(y,x,w,c)=>{for(let j=0;j<2;j++)for(let i=0;i<w;i++)spot16(k,x+i,y+j,c)};[[14,3,9,[0,110,150]],[12,3,9,[20,70,220]],[10,4,8,[80,20,220]],[8,4,7,[190,0,190]],[6,5,6,[230,20,110]],[3,9,6,[235,90,40]]].forEach(r=>row(...r));
+ const o=new Uint8Array(768);[[0,12,4,[8,40,235]],[0,14,2,[8,40,235]],[4,12,4,[235,130,0]],[4,14,4,[235,130,0]],[8,12,2,[10,190,20]],[8,14,4,[235,10,12]],[14,12,2,[0,140,190]],[14,14,2,[0,140,190]],[8,3,6,[125,8,230]],[10,5,2,[125,8,230]]].forEach(([x,y,w,c])=>{for(let j=0;j<2;j++)for(let i=0;i<w;i++)spot16(o,x+i,y+j,c)});
+ const q=new Uint8Array(768);['.####.','##..##','....##','...##.','..##..','......','..##..'].forEach((r,y)=>[...r].forEach((c,x)=>{if(c=='#')spot16(q,x+5,y+4,[90,40,235])}));
+ [k,o,a,f,m,l,q].forEach((p,i)=>draw(Float32Array.from(p,v=>v*.55),$('games').children[i].firstChild))}
 function openDraw(k){if(k!=null)kind(k);history.pushState(0,'');go('displays','draw');document.querySelector('#d-draw h1').focus({preventScroll:true})}
 $('make').onclick=()=>openDraw();
 $('play').onclick=()=>{history.pushState(0,'');go('displays','games');drawGames();document.querySelector('#d-games h1').focus({preventScroll:true})};
 $('games').onclick=e=>{const b=e.target.closest('.tile');if(!b)return;const d=b.dataset.d;history.pushState(0,'');go('displays',d);document.querySelector('#d-'+d+' h1').focus({preventScroll:true});
- if(PLAY[d]){seen.fill(0);PLAY[d]()}else get('/game').then(t=>{game.best=JSON.parse(t).best;drawGame()}).catch(()=>{})};
+ if(PLAY[d])PLAY[d]();else if(LIVE[d]){live=null;drawLive()}else if(d=='ask'){asking++;$('askGo').disabled=false;$('answer').textContent=''}else get('/game').then(t=>{game.best=JSON.parse(t).best;drawGame()}).catch(()=>{})};
 $('gameGo').onclick=async()=>{if(playing&&game.state>0&&game.state<5)return stopGame();playing=false;game={...game,state:1,round:0};tapped=0;try{await get('/do?c=G&v=1',{method:'POST'});await wait(120)}catch(e){return}watchGame()};
 pads.forEach((b,i)=>b.onpointerdown=()=>tap(i));$('pads').onclick=e=>{if(!e.detail){const i=pads.indexOf(e.target);if(i>=0)tap(i)}};   // detail is 0 when it's the keyboard
 function tap(i){if(!playing||game.state!=3||tapped>=game.round)return;tapped++;pads[i].classList.add('lit');setTimeout(()=>pads[i].classList.remove('lit'),180);drawGame();busy=busy.then(()=>get('/do?c=H&v='+i,{method:'POST'})).catch(()=>{})}
@@ -468,7 +505,7 @@ function info(s){switch(s.display){
  case 11:return blank()?'Nothing yet. Make one in Displays, Draw.':'Made by you';case 12:return'Steel wool and a 9 volt';case 13:return'Always a new game';case 14:return'Gas spiraling in';case 15:return'A star in its nebula';case 16:return'Up and away';case 17:return'Finding their rhythm';case 18:return'Pouring';case 19:return s.photos?s.photos==1?'One photo':s.photos+' photos, taking turns':'None yet. Add some in Displays, Draw.';case 20:return s.text||'Nothing yet. Write it in Displays, Draw.';case 21:return KINDS[s.eyes]+', looking around'}return''}
 const write=(id,v)=>{const e=$(id);if(document.activeElement!==e)e.value=v};
 function show(s,mine){last=s;const run=s.mode==2;
- const[t,i]=s.updating>=0?['Updating',s.updating<100?s.updating+'% done':'Restarting']:s.party?['Happy New Year',String(new Date().getFullYear())]:s.game==200?['Playing','A game from a phone']:s.game?['Color memory','Round '+Math.max(1,s.game-1)]:s.test?['Panel test','What the real panel should show']:s.mode==0?['Asleep','Tap the panel to wake it']:s.mode==1?['Waking','Starting up']:s.mode==3?['Good night','Powering down']:s.address?['Hello','Open difuse.local on your phone']:s.timerShown?['Focus',s.timer>0?left(s.timer)+' left':'Time is up']:[NAMES[s.display],info(s)];
+ const[t,i]=s.updating>=0?['Updating',s.updating<100?s.updating+'% done':'Restarting']:s.party?['Happy New Year',String(new Date().getFullYear())]:s.game==200?['Playing','A game from a phone']:s.game==201?['Stacker','Playing now']:s.game==202?['Blocks','Playing now']:s.game?['Color memory','Round '+Math.max(1,s.game-1)]:s.test?['Panel test','What the real panel should show']:s.mode==0?['Asleep','Tap the panel to wake it']:s.mode==1?['Waking','Starting up']:s.mode==3?['Good night','Powering down']:s.address?['Hello','Open difuse.local on your phone']:s.timerShown?['Focus',s.timer>0?left(s.timer)+' left':'Time is up']:[NAMES[s.display],info(s)];
  if($('title').textContent!=t)$('title').textContent=t;if($('say').textContent!=i)$('say').textContent=i;
  for(const b of[$('cycling'),$('cycling2')])b.setAttribute('aria-pressed',!!s.cycling);$('cycling2').textContent=s.cycling?'Cycling':'Cycle';
  COLORS.forEach((c,i)=>$('dots').children[i].setAttribute('aria-pressed',c[2]<0?s.sat<6:s.sat>94&&Math.abs(s.hue-c[2])<3));

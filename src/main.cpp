@@ -27,7 +27,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.23";
+const char* VERSION_NAME = "0.24";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -480,7 +480,7 @@ void shareStatus(bool timeKnown) {
   difuse.cycle.write(cycle, sizeof cycle);
   j += ",\"cycle\":\"" + String(cycle) + "\",\"follow\":" + String(difuse.followColor ? "true" : "false");
   j += ",\"timer\":" + String((int)ceilf(difuse.timerLeft(seconds()))) + ",\"timerShown\":" + String(difuse.showingTimer() ? 1 : 0);
-  j += ",\"party\":" + String(difuse.party ? 1 : 0) + ",\"game\":" + String(difuse.game == NO_GAME ? 0 : difuse.game == PICTURE ? 200 : difuse.gameRound + 1);
+  j += ",\"party\":" + String(difuse.party ? 1 : 0) + ",\"game\":" + String(difuse.game == NO_GAME ? 0 : difuse.game == PICTURE ? 200 : difuse.game == STACKER ? 201 : difuse.game == BLOCKS ? 202 : difuse.gameRound + 1);
   char textColor[8];
   snprintf(textColor, sizeof textColor, "%02x%02x%02x", difuse.textColor[0], difuse.textColor[1], difuse.textColor[2]);
   j += ",\"text\":" + quoted(difuse.text) + ",\"textColor\":" + quoted(textColor);
@@ -534,7 +534,7 @@ void onWifi(WiFiEvent_t event, WiFiEventInfo_t info) {
   }
 }
 
-int savedBest = 0;        // the game's best round
+int savedBest = 0, savedStack = 0, savedBlocks = 0;  // the best scores
 bool partyOver = false;   // someone ended the New Year's fireworks early
 
 void useDrawing() {
@@ -587,6 +587,8 @@ void setup() {
   difuse.cycle.read(prefs.getString("cycle", "").c_str());  // keeps the usual cycle if nothing is saved
 
   difuse.gameBest = savedBest = prefs.getInt("best", 0);
+  difuse.stackBest = savedStack = prefs.getInt("best2", 0);
+  difuse.blocksBest = savedBlocks = prefs.getInt("best3", 0);
   if (prefs.getBytes("drawing", newDrawing, sizeof newDrawing) == sizeof newDrawing) useDrawing();
   for (int n = constrain((int)prefs.getInt("photos", 0), 0, MAX_PHOTOS); newPhotoCount < n; newPhotoCount++) {
     char key[20];
@@ -635,7 +637,13 @@ void loop() {
       difuse.endGame();
       if (c.what == 'p') continue;  // a tap on the panel only ends it
     }
-    if (c.what == 'G') { if (c.value) difuse.startGame(t); else difuse.endGame(); }
+    if (c.what == 'G') {
+      if (c.value > 1) { difuse.wake(t); difuse.startArcade(c.value == 2 ? STACKER : BLOCKS, t); }
+      else if (c.value) difuse.startGame(t);
+      else difuse.endGame();
+    }
+    if (c.what == 'X') difuse.playArcade(c.value);
+    if (c.what == 'Q' && difuse.mode() == RUNNING) difuse.ask(c.value, t);
     if (c.what == 'H') difuse.press(c.value, t);
     if (c.what == 'A') addressUntil = c.value ? t + 25 : 0;  // twice around
     if (c.what == 'I' && difuse.photoCount) { difuse.cycling = false; difuse.wake(t); difuse.pick(PHOTOS, t); difuse.showPhoto(constrain(c.value, 0, MAX_PHOTOS - 1), t); }
@@ -725,6 +733,8 @@ void loop() {
   }
 
   if (difuse.gameBest > savedBest) prefs.putInt("best", savedBest = difuse.gameBest);
+  if (difuse.stackBest > savedStack) prefs.putInt("best2", savedStack = difuse.stackBest);
+  if (difuse.blocksBest > savedBlocks) prefs.putInt("best3", savedBlocks = difuse.blocksBest);
 
   updateNetworks(t, dt);
 
@@ -780,7 +790,7 @@ void loop() {
   difuse.piLoad = piLoad / 100.0f;
   difuse.piTemp = piTemp;
   difuse.render(t, hour, minute);
-  gameNow[0] = difuse.game; gameNow[1] = difuse.gameRound; gameNow[2] = difuse.gameGot; gameNow[3] = difuse.gameBest;
+  gameNow[0] = difuse.game; gameNow[1] = difuse.arcade() ? difuse.score() : difuse.gameRound; gameNow[2] = difuse.arcade() ? difuse.arcadeOver() : difuse.gameGot; gameNow[3] = difuse.bestNow();
 
   xSemaphoreTake(lock, portMAX_DELAY);
   Frame& f = frames[made % KEPT];

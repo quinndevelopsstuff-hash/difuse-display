@@ -12,9 +12,9 @@ constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the
 
 enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, DISPLAYS };
 constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
-enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE };
+enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE, STACKER, BLOCKS };
 enum EyeKind { ROBOT, ROUND, CAT, CYCLOPS, ANGRY, DROWSY, EYE_KINDS };
-enum Act { NO_ACT, CHEER, DROOP, LOVE, STARRY, LAUGH, CRY, MAD, DIZZY, SHOCKED, WINK, ZZZ, COOL, PEEK, ACTS };  // short things the eyes do on top of whatever is showing
+enum Act { NO_ACT, CHEER, DROOP, LOVE, STARRY, LAUGH, CRY, MAD, DIZZY, SHOCKED, WINK, ZZZ, COOL, PEEK, ASK, ACTS };  // short things the eyes do on top of whatever is showing
 enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
 
 // What the cycle shows: every display once, in order, each on or off and with its own time.
@@ -137,6 +137,12 @@ inline float blob(float x, float y, float cx, float cy, float w) {
   return d > 9 ? 0 : expf(-d);
 }
 
+#include "arcade.h"
+
+// What Ask Difuse can say. page.h has the same list. The first group means yes, then no, then who knows.
+constexpr int YESES = 5, NOES = 5, ANSWERS = 13;
+static const char* const ANSWER[ANSWERS] = {"YES", "YEP", "FOR SURE", "TOTALLY", "OH YEAH", "NO", "NAH", "NO WAY", "NOPE", "AS IF", "MAYBE", "WHO KNOWS", "TRY AGAIN"};
+
 class Difuse {
  public:
   Net nets[SLOTS];
@@ -207,6 +213,22 @@ class Difuse {
   GameState game = NO_GAME;
   int gameRound = 0, gameGot = 0, gameBest = 0;
   void startGame(double t) { bestBefore = gameBest; act = NO_ACT; gameRound = 0; gameGot = 0; setGame(GET_READY, t); pad = -1; }
+  // The two that run here
+  Stacker stacker;
+  Blocks blocks;
+  int stackBest = 0, blocksBest = 0;
+  bool arcade() const { return game == STACKER || game == BLOCKS; }
+  bool arcadeOver() const { return game == STACKER ? stacker.over : blocks.over; }
+  int score() const { return game == STACKER ? stacker.height : blocks.lines; }
+  int bestNow() const { return game == STACKER ? stackBest : game == BLOCKS ? blocksBest : gameBest; }
+  void startArcade(GameState which, double t) {
+    act = NO_ACT; overAt = -1;
+    if (which == STACKER) stacker.start(); else { roll(); blocks.start(dice); }
+    setGame(which, t);
+    bestBefore = bestNow();
+  }
+  void playArcade(int move) { if (game == STACKER) stacker.tap(); else if (game == BLOCKS) blocks.move(move); }
+  void ask(int i, double t) { answered = i < 0 || i >= ANSWERS ? ANSWERS - 1 : i; answer.set(ANSWER[answered]); answerFits = fitBig(answer, bigAnswer); react(ASK, t); }
   void endGame() { game = NO_GAME; act = NO_ACT; }
 
   // The other games run on the phone, which sends a picture after every move and checks in every few seconds.
@@ -266,8 +288,8 @@ class Difuse {
       if (fade[DRAWING] > 0) drawDrawing(fade[DRAWING] * clamp01(level.core));
       if (fade[PHOTOS] > 0) drawPhotos(t, dt, fade[PHOTOS] * clamp01(level.core)); else photoFrom = t;
       if (fade[TEXT] <= 0) textScroll = 0;
-      else if (textFits) drawBigText(fade[TEXT] * clamp01(level.core));
-      else drawLine(message, textScroll, dt, fade[TEXT] * clamp01(level.core), true);
+      else if (textFits) drawBig(bigText, textColor, fade[TEXT] * clamp01(level.core));
+      else drawLine(message, textScroll, dt, fade[TEXT] * clamp01(level.core), textColor);
       if (fade[EMBER] > 0) drawEmber(dt, fade[EMBER] * clamp01(level.core));
       if (fade[LIFE] > 0) drawLife(dt, fade[LIFE] * clamp01(level.core));
       if (fade[BLACK_HOLE] > 0) drawBlackHole(t, dt, fade[BLACK_HOLE] * clamp01(level.core));
@@ -282,14 +304,14 @@ class Difuse {
     bool greets = greeting && mode_ == RUNNING && game == NO_GAME && !timing;
     if (greets && greetFade <= 0) scroll = 0;
     greetFade = clamp01(greetFade + (greets ? dt : -dt) / 0.8f);
-    if (greetFade > 0) { cover(greetFade); bursts *= 1 - greetFade; drawLine(address, scroll, dt, greetFade, false); }
-    if (game != NO_GAME) stepGame(t);
+    if (greetFade > 0) { cover(greetFade); bursts *= 1 - greetFade; drawLine(address, scroll, dt, greetFade, nullptr); }
+    if (game != NO_GAME) stepGame(t, dt);
     gameFade = clamp01(gameFade + (game != NO_GAME ? dt : -dt) / 0.5f);
     if (gameFade > 0) { cover(gameFade); bursts *= 1 - gameFade; drawGame(t, gameFade); }
     // Now and then the eyes pop up over something else. Not over words, the timer or a game, and never at night.
     bool room = peeks && mode_ == RUNNING && current != EYES && current != TEXT && !timing && !night && !party && !greeting && game == NO_GAME && act == NO_ACT;
     if (room && (peekIn -= dt) <= 0) { react(PEEK, t); peekIn = nextPeek(); }
-    if (act != NO_ACT && t - actAt > (act == CHEER ? 2.8 : act == DROOP ? 3.2 : act == PEEK ? 3.7 : act == ZZZ ? 6 : 4.5)) act = NO_ACT;
+    if (act != NO_ACT && t - actAt > (act == CHEER ? 2.8 : act == DROOP ? 3.2 : act == PEEK ? 3.7 : act == ASK ? ASK_THINK + ASK_NOD + (answerFits ? 3.5 : (answer.columns + N) / ASK_PACE) : act == ZZZ ? 6 : 4.5)) act = NO_ACT;
     if (mode_ != RUNNING) act = NO_ACT;
     if (act != NO_ACT) acting = act;
     actFade = clamp01(actFade + (act != NO_ACT ? dt : -dt) / 0.3f);
@@ -926,11 +948,37 @@ class Difuse {
     }
   }
 
+  static constexpr float ASK_THINK = 2.8f, ASK_NOD = 1.7f, ASK_PACE = 9;
+  Line answer;
+  int answered = 0;
+  bool answerFits = false;
+  float bigAnswer[PIXELS] = {};
+  void drawAsk(float s, float f) {
+    static const uint8_t COLORS[3][3] = {{20, 230, 50}, {255, 20, 20}, {255, 140, 0}};
+    int sort = answered < YESES ? 0 : answered < YESES + NOES ? 1 : 2;
+    float told = s - ASK_THINK, words = told - ASK_NOD;
+    float eyes = 1 - ease(words / 0.25f), known = ease(told / 0.2f);
+    if (words > 0) {
+      if (answerFits) drawBig(bigAnswer, COLORS[sort], f * (1 - eyes));
+      else { float moved = words * ASK_PACE; drawLine(answer, moved, 0, f * (1 - eyes), COLORS[sort]); }
+    }
+    if (eyes <= 0) return;
+    Look l;  // first it looks up and thinks, with three little dots
+    l.x = 0.6f * sinf(s * 1.7f) * (1 - known); l.y = -0.7f * (1 - known); l.curious = 0.6f * sinf(s * 1.7f) * (1 - known); l.hop = -1.5f * (1 - known);
+    l.open = blinkEvery(s + 1.5f, 2.6f);
+    for (int k = 0; k < 3; k++) { float v = f * (1 - known) * clamp01(sinf(s * 5 - k * 0.9f)) * ease(s / 0.4f); dot(5 + k * 2.5f, 13.5f, v * 0.3f, v * 0.5f, v); }
+    if (sort == 0) { l.happy = known; l.hop += known * 1.3f * sinf(told * 11); }                                          // a nod
+    if (sort == 1) { l.x += known * 0.95f * sinf(told * 10); l.sad = 0.5f * known; }                                       // a shake
+    if (sort == 2) { l.curious += known * (sinf(told * 4) > 0 ? 1 : -1); l.x += known * 0.5f * sinf(told * 4); l.y -= 0.2f * known; }  // no idea
+    paintEyes(l, f * eyes);
+  }
+
   Act act = NO_ACT, acting = NO_ACT;
   double actAt = -9;
   float actFade = 0;
   void drawAct(double t, float f) {
     float s = (float)(t - actAt);
+    if (acting == ASK) { drawAsk(s, f); return; }
     Look l;
     if (acting == CHEER) {
       l.surprised = 1 - ease((s - 0.25f) / 0.15f);
@@ -1131,7 +1179,23 @@ class Difuse {
   float gameFade = 0, partyFade = 0;
 
   void setGame(GameState s, double t) { game = s; gameAt = t; }
-  void stepGame(double t) {
+  double overAt = -1;
+  void stepArcade(double t, float dt) {
+    if (game == STACKER) stacker.step(dt); else blocks.step(dt);
+    if (!arcadeOver()) return;
+    if (overAt < 0) { overAt = t; int& best = game == STACKER ? stackBest : blocksBest; best = std::max(best, score()); }
+    double s = t - overAt;
+    if (s > 1.1 && actAt < overAt) react(score() > bestBefore ? CHEER : DROOP, t);
+    if (s > 30) endGame();
+  }
+  void drawNumber(int n, float f) {
+    char digits[8]; snprintf(digits, sizeof digits, "%d", n);
+    int count = strlen(digits), pitch = count > 2 ? 5 : 6, left = (N + 1 - count * pitch) / 2;
+    for (int d = 0; d < count; d++) for (int x = 0; x < 5; x++) for (int y = 0; y < 7; y++)
+      if (LETTERS[digits[d] - ' '][x] >> y & 1) { int at = left + d * pitch + x; if (at >= 0 && at < N) add((y + 4) * N + at, f * 0.3f, f * 0.3f, f); }
+  }
+  void stepGame(double t, float dt) {
+    if (arcade()) { stepArcade(t, dt); return; }
     float s = (float)(t - gameAt);
     if (game == GET_READY && s > 1.2f) { gameRound = 1; pattern[0] = (uint8_t)(roll() * 4); setGame(WATCH, t); }
     else if (game == WATCH) {
@@ -1151,8 +1215,16 @@ class Difuse {
   int bestBefore = 0;
   float shade[PIXELS][3] = {};
   bool picturing = false;
+  GameState shownGame = NO_GAME;
   void drawGame(double t, float f) {
-    if (game != NO_GAME) picturing = game == PICTURE;  // remembered while it fades out
+    if (game != NO_GAME) { picturing = game == PICTURE; shownGame = game; }  // remembered while it fades out
+    if (shownGame == STACKER || shownGame == BLOCKS) {
+      bool done = overAt >= 0 && t - overAt > 2.5;  // the score waits behind the eyes
+      if (done) drawNumber(shownGame == STACKER ? stacker.height : blocks.lines, f);
+      else if (shownGame == STACKER) stacker.draw(rgb, f);
+      else blocks.draw(rgb, f);
+      return;
+    }
     if (picturing) {
       for (int i = 0; i < PIXELS; i++) for (int c = 0; c < 3; c++) {
         float& v = shade[i][c];
@@ -1200,14 +1272,14 @@ class Difuse {
   // A short message, like 44 or Hi, stands still and grows to fill the panel. Only a longer one scrolls.
   bool textFits = false;
   float bigText[PIXELS] = {};  // how much of each light the letters cover
-  void sizeText() {
-    int from = 0, to = message.columns - 1, top = 7, bottom = -1;
-    while (to >= from && !message.column[from]) from++;
-    while (to >= from && !message.column[to]) to--;
+  void sizeText() { textFits = fitBig(message, bigText); }
+  static bool fitBig(const Line& line, float* big) {
+    int from = 0, to = line.columns - 1, top = 7, bottom = -1;
+    while (to >= from && !line.column[from]) from++;
+    while (to >= from && !line.column[to]) to--;
     int wide = to - from + 1;
-    textFits = wide > 0 && wide <= N + 1;
-    if (!textFits) return;
-    for (int x = from; x <= to; x++) for (int y = 0; y < 7; y++) if (message.column[x] >> y & 1) { top = std::min(top, y); bottom = std::max(bottom, y); }
+    if (wide <= 0 || wide > N + 1) return false;
+    for (int x = from; x <= to; x++) for (int y = 0; y < 7; y++) if (line.column[x] >> y & 1) { top = std::min(top, y); bottom = std::max(bottom, y); }
     int tall = bottom - top + 1;
     float room = wide > 13 ? N : 14;  // leave a dark edge, except when three letters need it all
     float sx = std::min(2.0f, room / wide), sy = std::min(std::min(2.0f, 12.0f / tall), sx * 1.5f);  // up to half again as tall as wide
@@ -1216,16 +1288,17 @@ class Difuse {
       float x0 = (i % N - left) / sx, x1 = x0 + 1 / sx, y0 = (i / N - up) / sy, y1 = y0 + 1 / sy, sum = 0;
       for (int x = std::max(0, (int)floorf(x0)); x < std::min(wide, (int)ceilf(x1)); x++)
         for (int y = std::max(0, (int)floorf(y0)); y < std::min(tall, (int)ceilf(y1)); y++)
-          if (message.column[from + x] >> (top + y) & 1) sum += (std::min(x1, x + 1.0f) - std::max(x0, (float)x)) * (std::min(y1, y + 1.0f) - std::max(y0, (float)y));
-      bigText[i] = sum * sx * sy;
+          if (line.column[from + x] >> (top + y) & 1) sum += (std::min(x1, x + 1.0f) - std::max(x0, (float)x)) * (std::min(y1, y + 1.0f) - std::max(y0, (float)y));
+      big[i] = sum * sx * sy;
     }
+    return true;
   }
-  void drawBigText(float f) {
-    for (int i = 0; i < PIXELS; i++) addPlain(i, f * bigText[i] * textColor[0] / 255, f * bigText[i] * textColor[1] / 255, f * bigText[i] * textColor[2] / 255);
+  void drawBig(const float* big, const uint8_t* c, float f) {
+    for (int i = 0; i < PIXELS; i++) addPlain(i, f * big[i] * c[0] / 255, f * big[i] * c[1] / 255, f * big[i] * c[2] / 255);
   }
 
   float greetFade = 0, scroll = 0, textScroll = 0;
-  void drawLine(const Line& line, float& moved, float dt, float f, bool own) {
+  void drawLine(const Line& line, float& moved, float dt, float f, const uint8_t* own) {
     moved += dt * 5;  // lights a second
     if (moved > line.columns + N + 4) moved = 0;
     float at = moved - N;                   // which column sits at the left edge
@@ -1235,7 +1308,7 @@ class Difuse {
     for (int i = 0; i < PIXELS; i++) {
       int x = i % N + whole, y = i / N - 4;
       float v = f * (on(x, y) * (1 - part) + on(x + 1, y) * part);
-      if (own) addPlain(i, v * textColor[0] / 255, v * textColor[1] / 255, v * textColor[2] / 255);
+      if (own) addPlain(i, v * own[0] / 255, v * own[1] / 255, v * own[2] / 255);
       else add(i, 0.25f * v, 0.65f * v, v);
     }
   }
