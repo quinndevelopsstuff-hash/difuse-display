@@ -1,4 +1,4 @@
-// Difuse, version 0.20: a 16x16 desk light with 24 displays, including robot eyes, an aquarium and your own drawing, photos and text, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Difuse, version 0.20: a 16x16 desk light with 26 displays, including robot eyes, an ant farm and your own drawing, photos and text, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -27,7 +27,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.27";
+const char* VERSION_NAME = "0.28";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -534,6 +534,25 @@ void onWifi(WiFiEvent_t event, WiFiEventInfo_t info) {
   }
 }
 
+// The ant farm, kept through restarts. While it was off, the ants went on digging.
+struct SavedAnts { uint32_t at; uint8_t age[Ants::DEEP][N]; };
+uint32_t antsLeftAt = 0;   // when the saved farm was saved, until the time since then has been dug
+void loadAnts() {
+  SavedAnts saved;
+  difuse.ants.dice = esp_random() | 1;
+  if (prefs.getBytes("ants", &saved, sizeof saved) != sizeof saved) { difuse.ants.found(esp_random()); return; }
+  memcpy(difuse.ants.age, saved.age, sizeof saved.age);
+  difuse.ants.settle();
+  antsLeftAt = saved.at;
+}
+void saveAnts() {
+  SavedAnts saved;
+  saved.at = time(nullptr);
+  memcpy(saved.age, difuse.ants.age, sizeof saved.age);
+  prefs.putBytes("ants", &saved, sizeof saved);
+  difuse.ants.changed = false;
+}
+
 int savedBest = 0, savedStack = 0, savedBlocks = 0;  // the best scores
 bool partyOver = false;   // someone ended the New Year's fireworks early
 
@@ -617,6 +636,7 @@ void setup() {
   configTzTime(TIME_ZONE, "pool.ntp.org", "time.nist.gov");
   startServer();
   difuse.shuffle(esp_random());
+  loadAnts();
   difuse.setPeeks(peek);
   difuse.wake(seconds());
   homeSpan.autoPoll();
@@ -779,6 +799,14 @@ void loop() {
     minute = (local.tm_min + (local.tm_sec + now.tv_usec / 1e6f) / 60) / 60;
     hour = (local.tm_hour % 12 + minute) / 12;
     int at = local.tm_hour * 60 + local.tm_min;
+    difuse.hourNow = at / 60.0f;
+    static double antsSavedAt = t;
+    if (antsLeftAt) {
+      uint32_t away = now.tv_sec > (time_t)antsLeftAt ? (uint32_t)now.tv_sec - antsLeftAt : 0;
+      difuse.ants.digNow(std::min<uint32_t>(60, away / (uint32_t)Ants::DIG_EVERY));
+      antsLeftAt = 0;
+    }
+    if (difuse.ants.changed && t - antsSavedAt > 1800) { saveAnts(); antsSavedAt = t; }
     bool newYear = local.tm_mon == 0 && local.tm_mday == 1 && at < 2;  // the first two minutes of the year
     if (!newYear) partyOver = false;
     if (newYear && !partyOver && !difuse.party) difuse.endGame();

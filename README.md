@@ -44,6 +44,10 @@ In Displays, tap Games. Stacker and Blocks run on Difuse itself, with your phone
 
 The LEDs sit 0.4 inches behind the front, and these two play with that. Near things are bright, sharp and quick. Far ones are dim, soft and slow.
 
+## Ant farm, City and Beat maker
+
+The ants dig one new spot about every 9 minutes, all day and night, and the farm is saved. In the City, windows turn on and off with the real time of day. Beat maker is in Games: your phone plays the sound, and Difuse lights up with it.
+
 ## Updating
 
 While an update comes in over WiFi, two eyes watch a bar fill up, then smile. The new version starts a moment later.

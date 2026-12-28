@@ -10,7 +10,7 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, ANT_FARM, CITY, DISPLAYS };
 constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
 enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE, STACKER, BLOCKS };
 enum EyeKind { ROBOT, ROUND, CAT, CYCLOPS, ANGRY, DROWSY, EYE_KINDS };
@@ -23,7 +23,7 @@ struct Cycle {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
     {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30},
     {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30},
-    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}};
+    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}, {ANT_FARM, true, 60}, {CITY, true, 60}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -138,6 +138,7 @@ inline float blob(float x, float y, float cx, float cy, float w) {
 }
 
 #include "arcade.h"
+#include "worlds.h"
 
 // What Ask Difuse can say. page.h has the same list. The first group means yes, then no, then who knows.
 constexpr int YESES = 5, NOES = 5, ANSWERS = 13;
@@ -216,6 +217,11 @@ class Difuse {
   // The two that run here
   Stacker stacker;
   Blocks blocks;
+  Ants ants;
+  City city;
+  float hourNow = -1;  // 0 to 24, or below 0 before the time is known
+  // Where the sun is, or a guess from the clock until the location is worked out
+  float sunNow() const { if (skyKnown) return sunAt; if (hourNow < 0) return 1.5f; float h = hourNow - 6.5f; if (h < 0) h += 24; return h < 12 ? h / 12 : h / 12; }
   int stackBest = 0, blocksBest = 0;
   bool arcade() const { return game == STACKER || game == BLOCKS; }
   bool arcadeOver() const { return game == STACKER ? stacker.over : blocks.over; }
@@ -298,6 +304,9 @@ class Difuse {
       if (fade[EYES] > 0) drawEyes(dt, fade[EYES] * clamp01(level.core)); else eyesAge = -1;
       if (fade[HYPERSPACE] > 0) drawHyperspace(dt, fade[HYPERSPACE] * clamp01(level.core)); else jumpAt = -1;
       if (fade[AQUARIUM] > 0) drawAquarium(t, dt, fade[AQUARIUM] * clamp01(level.core)); else swimming = false;
+      ants.step(dt);  // they never stop
+      if (fade[ANT_FARM] > 0) ants.draw(rgb, fade[ANT_FARM] * clamp01(level.core), t, sunNow());
+      if (fade[CITY] > 0) { city.step(dt, hourNow < 0 ? 20 : hourNow); city.draw(rgb, fade[CITY] * clamp01(level.core), t, sunNow()); } else city.built = false;
       if (fade[SAND] > 0) drawSand(t, dt, fade[SAND] * clamp01(level.core));
       if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));
     }
