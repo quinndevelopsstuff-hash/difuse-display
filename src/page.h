@@ -153,7 +153,7 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 
 <section class="view" id="d-clock" hidden><h1 tabindex="-1" style="margin-bottom:16px">Clock</h1>
 <div class="shot"><canvas id="c5" width="480" height="480"></canvas></div>
-<div class="keys" id="faces" role="group" aria-label="Clock style"><button data-i="0" aria-pressed="false">Rings</button><button data-i="1" aria-pressed="false">Digital</button></div></section>
+<div class="keys" id="faces" role="group" aria-label="Clock style"><button class="flip" data-i="0" aria-pressed="false">Rings</button><button class="flip" data-i="1" aria-pressed="false">Digital</button></div></section>
 
 <section class="view" id="d-eyes" hidden><h1 tabindex="-1" style="margin-bottom:16px">Eyes</h1>
 <div class="shot"><canvas id="c4" width="480" height="480"></canvas></div>
@@ -230,12 +230,12 @@ async function get(u,o={}){const a=new AbortController(),t=setTimeout(()=>a.abor
 // Frames arrive in batches, each stamped with the board's clock. They play a moment late, so WiFi delays don't show.
 const SIZE=772;let q=[],lost=0,shown=0,fps=0,sliding=-9999,offset=null,lag=400,drawn=0,gone=false;const mix=new Float32Array(768);
 setInterval(()=>{fps=shown;shown=0},1000);
-(async()=>{let after=0;for(;;){if(document.hidden){q=[];offset=null;await wait(300);continue}
+(async()=>{let after=0,empty=0;for(;;){if(document.hidden){q=[];offset=null;await wait(300);continue}
  try{const b=await get('/frames?after='+after),v=new DataView(b.buffer),now=performance.now();lost=0;if(gone){gone=false;toast('')}
-  if(b.length>=SIZE){const newest=v.getUint32(b.length-SIZE,true);
+  if(b.length>=SIZE){empty=0;const newest=v.getUint32(b.length-SIZE,true);
    for(let o=0;o+SIZE<=b.length;o+=SIZE)q.push({ms:v.getUint32(o,true),p:b.subarray(o+4,o+SIZE)});
    after=newest;const e=now-newest;offset=offset===null||Math.abs(e-offset)>3000?e:Math.min(offset+2,e)}
-  else if(after>0&&++lost>8){after=0;q=[];offset=null}   // the board restarted, so its clock did too
+  else if(after>0&&++empty>8){empty=0;after=0;q=[];offset=null}   // the board restarted, so its clock did too
  }catch(e){if(++lost>2){gone=true;toast('Lost Difuse. Trying again...',true);after=0;q=[];offset=null}await wait(500)}
  await wait(120)}})();
 function play(now){requestAnimationFrame(play);if(offset===null||!q.length||now-drawn<28)return;
@@ -527,7 +527,7 @@ $('gameGo').onclick=async()=>{if(playing&&game.state>0&&game.state<5)return stop
 pads.forEach((b,i)=>b.onpointerdown=()=>tap(i));$('pads').onclick=e=>{if(!e.detail){const i=pads.indexOf(e.target);if(i>=0)tap(i)}};   // detail is 0 when it's the keyboard
 function tap(i){if(!playing||game.state!=3||tapped>=game.round)return;tapped++;pads[i].classList.add('lit');setTimeout(()=>pads[i].classList.remove('lit'),180);drawGame();busy=busy.then(()=>get('/do?c=H&v='+i,{method:'POST'})).catch(()=>{})}
 // ---------- settings ----------
-const SETS=[['cycle','Cycle','Order and times'],['night','Night mode',''],['color','Color','Any color'],['clock','Clock','Rings'],['eyes','Eyes','Pick a character'],['touch','Touch spot','Off'],['panel','LED panel','Power and setup'],['place','Location','For the sun path'],['nets','Networks','Nearby'],['pi','Pi core',''],['about','About','Version']];
+const SETS=[['cycle','Cycle','Order and times'],['night','Night mode',''],['color','Color','Any color'],['clock','Clock','Rings or digital'],['eyes','Eyes','Pick a character'],['touch','Touch spot','On the back'],['panel','LED panel','Power and setup'],['place','Location','For the sun path'],['nets','Networks','Nearby'],['pi','Pi core',''],['about','About','Version']];
 $('sets').innerHTML=SETS.map(([d,n,s])=>`<button class="set" data-d="${d}"><em>-</em><span><b>${n}</b><small>${s}</small></span></button>`).join('');
 $('sets').onclick=e=>{const b=e.target.closest('.set');if(b){history.pushState(0,'');go('settings',b.dataset.d);document.querySelector('#d-'+b.dataset.d+' h1').focus({preventScroll:true})}};
 const set=(d,v,s)=>{const b=$('sets').querySelector(`[data-d=${d}]`);b.querySelector('em').textContent=v;if(s)b.querySelector('small').textContent=s};

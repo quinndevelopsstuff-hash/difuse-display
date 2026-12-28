@@ -28,7 +28,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.33";
+const char* VERSION_NAME = "0.34";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
