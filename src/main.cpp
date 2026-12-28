@@ -17,6 +17,7 @@
 #include <time.h>
 
 #include "displays.h"
+#include "touch.h"
 #include "files.h"
 #include "glow.h"
 #include "page.h"
@@ -27,9 +28,10 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.29";
+const char* VERSION_NAME = "0.30";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
+constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
 constexpr int BOARD_LED = 21;   // built-in color LED
 const char* HOSTNAME = "difuse";                        // http://difuse.local
@@ -64,6 +66,8 @@ uint8_t newTextColor[3] = {0, 140, 255};
 bool textSent = false;
 std::atomic<bool> pageOpened{false};  // someone found the page
 // The game, for the page to follow closely: state, round, how many are right so far, best
+std::atomic<int> touchFeel{0};  // how light a touch counts. 0 is off.
+std::atomic<int> touchNow{0};   // for the page: 100 is enough to count
 std::atomic<int> gameNow[4] = {{0}, {0}, {0}, {0}};
 SemaphoreHandle_t lock;         // guards what the web server reads
 // The last 2 seconds of frames, so the page can fetch several at once and play them smoothly
@@ -484,7 +488,7 @@ void shareStatus(bool timeKnown) {
   char textColor[8];
   snprintf(textColor, sizeof textColor, "%02x%02x%02x", difuse.textColor[0], difuse.textColor[1], difuse.textColor[2]);
   j += ",\"text\":" + quoted(difuse.text) + ",\"textColor\":" + quoted(textColor);
-  j += ",\"eyes\":" + String((int)difuse.eyeKind) + ",\"focusEyes\":" + String(difuse.focusEyes ? 1 : 0) + ",\"peek\":" + String(difuse.peeks);
+  j += ",\"eyes\":" + String((int)difuse.eyeKind) + ",\"focusEyes\":" + String(difuse.focusEyes ? 1 : 0) + ",\"peek\":" + String(difuse.peeks) + ",\"touch\":" + String(touchFeel.load()) + ",\"touching\":" + String(touchNow.load());
   // For finding out why it stopped answering, if it ever does
   j += ",\"free\":" + String((int)esp_get_free_heap_size()) + ",\"least\":" + String((int)esp_get_minimum_free_heap_size());
   j += ",\"drops\":" + String(wifiDrops.load()) + ",\"why\":" + String((int)esp_reset_reason());
@@ -532,6 +536,29 @@ void onWifi(WiFiEvent_t event, WiFiEventInfo_t info) {
     if (why == 2 || why == 15 || why == 202 || why == 204) Serial.print(": the password looks wrong");
     Serial.println();
   }
+}
+
+// The touch spot: tap for the next display, tap twice for a feeling, hold to sleep. Off until it's switched on in
+// Settings, because a pin with nothing on it picks up anything.
+TouchSpot touch;
+void checkTouch(double t) {
+  static int was = 0;
+  int feel = touchFeel;
+  if (feel != was) { was = feel; touch.feel = feel; touch.restart(); touchNow = 0; }
+  if (!feel || updating()) return;
+  TouchSpot::Event e = touch.feed(touchRead(TOUCH_PIN), t);
+  touchNow = constrain((int)(touch.strength * 100), 0, 999);
+  if (difuse.arcade() && !difuse.arcadeOver()) {  // it's a button for the games, too
+    if (touch.justPressed) { difuse.stillPlaying(t); difuse.playArcade(difuse.game == STACKER ? 0 : 2); }
+    return;
+  }
+  if (e == TouchSpot::NOTHING) return;
+  auto tell = [](char what) { Command c = {what, 0}; xQueueSend(commands, &c, 0); };  // the same as the page's buttons
+  if (difuse.party) { if (e == TouchSpot::TAP) tell('p'); return; }
+  if (difuse.mode() != RUNNING) { difuse.wake(t); return; }
+  if (e == TouchSpot::HOLD) tell('o');
+  if (e == TouchSpot::DOUBLE_TAP) difuse.react((Act)(LOVE + esp_random() % (COOL - LOVE + 1)), t);
+  if (e == TouchSpot::TAP && difuse.game == NO_GAME && !difuse.showingTimer()) difuse.next(t);
 }
 
 // The ant farm, kept through restarts. While it was off, the ants went on digging.
@@ -623,6 +650,7 @@ void setup() {
   met = prefs.getInt("met", 0);
   difuse.eyeKind = (EyeKind)constrain(prefs.getInt("eyeKind", ROBOT), 0, EYE_KINDS - 1);
   difuse.focusEyes = prefs.getInt("focusEyes", 1);
+  touchFeel = constrain(prefs.getInt("touch", 0), 0, 3);
   int peek = constrain(prefs.getInt("peek", 2), 0, 3);
 
   WiFi.onEvent(onWifi);
@@ -674,6 +702,7 @@ void loop() {
     if (c.what == 'B') { difuse.focusEyes = c.value; prefs.putInt("focusEyes", difuse.focusEyes); }
     if (c.what == 'J') { int v = constrain(c.value, 0, 3); difuse.setPeeks(v); prefs.putInt("peek", v); }
     if (c.what == 'K') difuse.stillPlaying(t);
+    if (c.what == 'Y') { touchFeel = constrain(c.value, 0, 3); prefs.putInt("touch", touchFeel); }
     if (c.what == 'd' && c.value >= 0 && c.value < DISPLAYS) { difuse.cycling = false; difuse.wake(t); difuse.pick((Display)c.value, t); }
     if (c.what == 'a') { difuse.cycling = true; difuse.wake(t); difuse.pick(difuse.display(), t); }
     if (c.what == 'p') difuse.toggle(t);
@@ -693,6 +722,7 @@ void loop() {
     if (c.what == 'k') difuse.saturation = 100;  // the page's slider picks a full color
   }
   xSemaphoreTake(lock, portMAX_DELAY);
+  checkTouch(t);
   bool changed = cycleSent;
   if (changed) { difuse.cycle = newCycle; cycleSent = false; }
   bool drew = drawingSent;
@@ -835,7 +865,7 @@ void loop() {
   static uint32_t counted = 0;
   static double countedAt = 0;
   if (t - countedAt >= 1) { boardFps = lround((made - counted) / (t - countedAt)); counted = made; countedAt = t; }
-  if (t - lastStatus > 0.5) { lastStatus = t; shareStatus(timeKnown); }
+  if (t - lastStatus > (touchFeel ? 0.15 : 0.5)) { lastStatus = t; shareStatus(timeKnown); }
 
   // Built-in LED: soft blue once online, blinking blue while it looks for WiFi
   static int shown = -1;

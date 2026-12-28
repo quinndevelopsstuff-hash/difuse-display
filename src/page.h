@@ -47,6 +47,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 .pads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}.pads button{height:clamp(76px,13.5vh,120px);border-radius:28px;background:var(--key);font-size:14px;font-weight:500;display:grid;place-items:center;align-content:center;gap:6px}.pads button:active{background:#fff;color:var(--bg)}.pads svg,.pads span{pointer-events:none}.pads .wide{grid-column:span 2}
 @media (prefers-reduced-motion:reduce){.look i{animation:none}}
 #beats{display:grid;grid-template-columns:44px repeat(8,minmax(0,1fr));gap:6px;align-items:center;margin-bottom:14px;touch-action:manipulation}#beats span{font-size:13px;color:var(--dim)}#beats button{height:clamp(38px,6.200vh,50px);border-radius:12px;background:var(--key);padding:0}#beats [aria-pressed=true]{background:var(--c)}#beats .now{box-shadow:inset 0 0 0 2px #ffffff90}#beats [aria-pressed=true].now{background:#fff}
+#feelBar{position:relative;height:14px;margin:4px 0 14px;border-radius:7px;background:var(--key);overflow:hidden}#feelBar i{display:block;height:100%;width:0;border-radius:7px;background:#37a5f0;transition:width .15s}#feelBar i.on{background:#35d96b}#feelBar:after{content:'';position:absolute;left:50%;top:0;width:2px;height:100%;background:#fff}
 #answer{min-height:90px;display:grid;place-items:center;text-align:center;font-size:30px;font-weight:600;margin-bottom:14px}
 .shot.board{position:relative;width:min(100%,max(180px,calc(100vh - var(--used))));width:min(100%,max(180px,calc(100svh - var(--used) - var(--top) - var(--low))));touch-action:manipulation}.gameSay{text-align:center;min-height:23px;margin-bottom:14px}
 #floodKeys{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}#floodKeys button{height:60px;border-radius:22px;background:var(--c)}#floodKeys button:disabled{opacity:.22}
@@ -90,7 +91,7 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 <div id="feelings" role="group" aria-label="Send a feeling"></div>
 </section>
 
-<section class="view" id="displays" hidden><div class="head"><h1 tabindex="-1">Displays</h1><button class="flip" id="cycling2" aria-pressed="false">Cycle</button></div><button id="play"><span><b>Games</b><small>Games, a beat maker, and answers to your questions</small></span><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M7 4.500v13l10-6.500z"/></svg></button><button id="make"><span><b>Draw</b><small>Drawings, photos and text of your own</small></span><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 18l1-4.500L14.500 4a2.120 2.120 0 0 1 3 3L8 16.500z"/></svg></button><div class="grid" id="tiles"></div></section>
+<section class="view" id="displays" hidden><div class="head"><h1 tabindex="-1">Displays</h1><button class="flip" id="cycling2" aria-pressed="false">Cycle</button></div><button id="play"><span><b>Games</b><small>Play, make a beat or ask a question</small></span><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M7 4.500v13l10-6.500z"/></svg></button><button id="make"><span><b>Draw</b><small>Drawings, photos and text of your own</small></span><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 18l1-4.500L14.500 4a2.120 2.120 0 0 1 3 3L8 16.500z"/></svg></button><div class="grid" id="tiles"></div></section>
 
 <section class="view" id="d-games" hidden><h1 tabindex="-1" style="margin-bottom:16px">Games</h1><div class="grid" id="games"></div></section>
 
@@ -155,6 +156,12 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 <div id="kinds" role="group" aria-label="Character"></div>
 <div class="card" style="margin-top:14px"><label class="line">Keep me company in Focus<input id="buddy" type="checkbox"></label><label class="line">Peek-a-boo<select id="peek"><option value="0">Off</option><option value="1">Rarely</option><option value="2">Sometimes</option><option value="3">Often</option></select></label><div class="line"><span class="dim small" id="peekSay"></span><button class="act" id="boo">Try it</button></div></div></section>
 
+<section class="view" id="d-touch" hidden><h1 tabindex="-1" style="margin-bottom:16px">Touch spot</h1>
+<div class="card"><label class="line">Touch spot<select id="feel"><option value="0">Off</option><option value="1">Firm touch</option><option value="2">Normal</option><option value="3">Light touch</option></select></label>
+<div id="feelNow" hidden><div class="line" style="border:0"><span id="feelSay" role="status">Not touched</span><span class="dim" id="feelNum"></span></div><div id="feelBar"><i></i></div></div></div>
+<p class="dim small" style="margin:14px 8px">It's the circle on the back, and it needs foil behind it and a wire to pin 12. Keep your hand off it for 2 seconds after you turn it on.</p>
+<div class="card"><div class="line"><span>Tap</span><span class="dim">Next in the cycle</span></div><div class="line"><span>Tap twice</span><span class="dim">A random feeling</span></div><div class="line"><span>Hold</span><span class="dim">Sleep</span></div><div class="line"><span>In Stacker</span><span class="dim">Drop</span></div></div></section>
+
 <section class="view" id="d-panel" hidden><h1 tabindex="-1" style="margin-bottom:16px">LED panel</h1>
 <div class="shot"><canvas id="c2" width="480" height="480"></canvas></div>
 <div class="card"><label class="line">Panel on<input id="lit" type="checkbox"></label><label class="line">Show the bare LEDs here<input id="bare" type="checkbox"></label><label class="line">Panel test<input id="test" type="checkbox"></label></div>
@@ -180,7 +187,7 @@ let tab='now',open='';
 const BACK='<button class="back"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.500 4 6.500 10l6 6"/></svg>Settings</button>';
 const UP={games:'',draw:'',game:'games',flood:'games',match:'games',lights:'games',stack:'games',blocks:'games',ask:'games',beat:'games'};   // where Back goes from each game
 for(const v of document.querySelectorAll('[id^=d-]'))v.insertAdjacentHTML('afterbegin',BACK.replace('Settings',UP[v.id.slice(2)]===''?'Displays':UP[v.id.slice(2)]!=null?'Games':'Settings'));
-function go(t,d=''){if(open=='game'&&d!='game')stopGame();if(PLAY[open]&&d!=open)quitBoard();if(LIVE[open]&&d!=open)stopLive();tab=t;open=d;for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=(d?'d-'+d:t);
+function go(t,d=''){if(open=='game'&&d!='game')stopGame();if(PLAY[open]&&d!=open)quitBoard();if(LIVE[open]&&d!=open)stopLive();tab=t;open=d;if(d=='touch')setTimeout(watchTouch);for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=(d?'d-'+d:t);
  for(const b of $('nav').children)b.dataset.t==t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  scrollTo(0,0);if(t=='displays')drawTiles();if(d=='draw'){loadArt();loadPhotos()}else stopCrop();if(d=='cycle')drawSteps();if(last)show(last)}
 $('nav').onclick=e=>{const t=e.target.dataset.t;if(t){go(t)}};
@@ -352,6 +359,8 @@ const act=v=>{if(last&&last.mode!=2)return toast('Difuse is asleep. Tap the pict
 $('feelings').onclick=e=>{const v=e.target.dataset.v;if(v)act(v)};$('boo').onclick=()=>act(13);
 const PEEKS=['The eyes stay out of other displays.','About every 15 minutes','About every 5 minutes','About every minute and a half'];
 $('peek').onchange=e=>{hold();const v=+e.target.value;$('peekSay').textContent=PEEKS[v];if(last)last.peek=v;send('J',v)};
+$('feel').onchange=e=>{hold();const v=+e.target.value;if(last)last.touch=v;$('feelNow').hidden=!v;send('Y',v)};
+let watching=false;async function watchTouch(){if(watching)return;watching=true;while(open=='touch'){if(!document.hidden)try{const s=await get('/status');$('feelNow').hidden=!s.touch;const on=s.touching>=100,b=$('feelBar').firstChild;b.style.width=Math.min(100,s.touching/2)+'%';b.className=on?'on':'';$('feelSay').textContent=on?'Touched':'Not touched';$('feelNum').textContent=s.touching+'%'}catch(e){}await wait(150)}watching=false}
 let reactIn=0;function react(won,after){clearTimeout(reactIn);reactIn=setTimeout(()=>boardOn&&send('E',won?1:2),after)}
 $('follow').onchange=e=>{hold();send('F',+e.target.checked)};
 // ---------- focus timer ----------
@@ -513,7 +522,7 @@ $('gameGo').onclick=async()=>{if(playing&&game.state>0&&game.state<5)return stop
 pads.forEach((b,i)=>b.onpointerdown=()=>tap(i));$('pads').onclick=e=>{if(!e.detail){const i=pads.indexOf(e.target);if(i>=0)tap(i)}};   // detail is 0 when it's the keyboard
 function tap(i){if(!playing||game.state!=3||tapped>=game.round)return;tapped++;pads[i].classList.add('lit');setTimeout(()=>pads[i].classList.remove('lit'),180);drawGame();busy=busy.then(()=>get('/do?c=H&v='+i,{method:'POST'})).catch(()=>{})}
 // ---------- settings ----------
-const SETS=[['cycle','Cycle','Order and times'],['night','Night mode',''],['color','Color','Any color'],['eyes','Eyes','Pick a character'],['panel','LED panel','Power and setup'],['place','Location','For the sun path'],['nets','Networks','Nearby'],['pi','Pi core',''],['about','About','Version']];
+const SETS=[['cycle','Cycle','Order and times'],['night','Night mode',''],['color','Color','Any color'],['eyes','Eyes','Pick a character'],['touch','Touch spot','Off'],['panel','LED panel','Power and setup'],['place','Location','For the sun path'],['nets','Networks','Nearby'],['pi','Pi core',''],['about','About','Version']];
 $('sets').innerHTML=SETS.map(([d,n,s])=>`<button class="set" data-d="${d}"><em>-</em><span><b>${n}</b><small>${s}</small></span></button>`).join('');
 $('sets').onclick=e=>{const b=e.target.closest('.set');if(b){history.pushState(0,'');go('settings',b.dataset.d);document.querySelector('#d-'+b.dataset.d+' h1').focus({preventScroll:true})}};
 const set=(d,v,s)=>{const b=$('sets').querySelector(`[data-d=${d}]`);b.querySelector('em').textContent=v;if(s)b.querySelector('small').textContent=s};
@@ -558,7 +567,7 @@ function show(s,mine){last=s;const run=s.mode==2;
  set('panel',s.panel==2?'Error':s.panel?'On':'Off');set('place',s.lat==40&&s.lon==-90?'Not set':'Set');set('nets',s.nets.length);set('pi',s.piKnown?s.piLoad+'%':'Quiet',s.piKnown?heat(s):'No news from fivepi');set('about',s.version);set('eyes',KINDS[s.eyes]);[...$('kinds').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.eyes&&s.display==EYES));
  if(mine||held())return;
  write('bright',s.bright);$('brightNow').textContent=$('bright').value+'%';fill($('bright'));write('hue',s.hue);write('nb',s.nightBright);$('nbNow').textContent=$('nb').value+'%';fill($('nb'));
- $('follow').checked=s.follow;$('buddy').checked=s.focusEyes==1;write('peek',s.peek);$('peekSay').textContent=PEEKS[s.peek];$('night').checked=s.night==1;$('lit').checked=s.panel==1;$('test').checked=s.test==1;$('lit').disabled=s.panel==2;$('setup').hidden=!s.test;layout=s;
+ $('follow').checked=s.follow;$('buddy').checked=s.focusEyes==1;write('peek',s.peek);write('feel',s.touch);$('feelNow').hidden=!s.touch;set('touch',['Off','Firm touch','Normal','Light touch'][s.touch]);$('peekSay').textContent=PEEKS[s.peek];$('night').checked=s.night==1;$('lit').checked=s.panel==1;$('test').checked=s.test==1;$('lit').disabled=s.panel==2;$('setup').hidden=!s.test;layout=s;
  write('nf',clock(s.nightFrom));write('nt',clock(s.nightTo));if(!placing){write('lat',s.lat);write('lon',s.lon)}}
 function details(s){
  if(open=='nets'&&s.nets.length)$('nets').replaceChildren(...[...s.nets].sort((a,b)=>b.rssi-a.rssi).map(n=>{const l=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=n.name||'Hidden network';b.textContent='Channel '+n.ch+', '+n.rssi+' dBm';b.className='dim small';l.append(a,b);return l}));
