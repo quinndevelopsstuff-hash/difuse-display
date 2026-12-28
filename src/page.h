@@ -183,7 +183,8 @@ document.addEventListener('click',e=>{if(e.target.closest('.back'))history.back(
 addEventListener('popstate',()=>{if(UP[open]!=null){const was=open;go('displays',UP[was]);(was=='games'?$('play'):was=='draw'?$('make'):$('games').querySelector(`[data-d=${was}]`)).focus({preventScroll:true})}else if(open){const was=open;go('settings');$('sets').querySelector(`[data-d=${was}]`).focus({preventScroll:true})}});
 let toastTimer;function toast(s,stay){clearTimeout(toastTimer);$('toast').textContent=s;$('toast').hidden=!s;if(s&&!stay)toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
 // ---------- the picture behind the diffuser ----------
-const small=make(M),sx=small.getContext('2d'),img=sx.createImageData(M,M),kern=new Float32Array(K*K);
+// Every canvas gets its own small copy. iPhones copy a picture a moment late, so with a shared one each icon got the next one's picture.
+const smalls=new WeakMap(),smallFor=c=>{if(!smalls.has(c))smalls.set(c,make(M));return smalls.get(c)},img=new ImageData(M,M),kern=new Float32Array(K*K);
 {const d=0.4/0.39;let sum=0;   // panel 0.4 in from LEDs that are 0.39 in apart
 for(let y=0;y<K;y++)for(let x=0;x<K;x++){const a=(x-K/2+.5)/4,b=(y-K/2+.5)/4,q=d*d+a*a+b*b;sum+=kern[y*K+x]=d*d/(q*q)}
 for(let i=0;i<K*K;i++)kern[i]*=16/sum}
@@ -195,7 +196,7 @@ function draw(p,canvas,bare){const ctx=canvas.getContext('2d'),W=canvas.width;
  for(let y=0;y<M;y++)for(let x=0;x<M;x++){let r=0,g=0,b=0;
   for(const i of on){const k=kern[(y-(i>>4)*4-2+K/2)*K+x-(i&15)*4-2+K/2]/255;r+=p[i*3]*k;g+=p[i*3+1]*k;b+=p[i*3+2]*k}
   img.data[o++]=tone(r+.005,3.2);img.data[o++]=tone(g+.0055,3.2);img.data[o++]=tone(b+.006,3.2);img.data[o++]=255}
- sx.putImageData(img,0,0);ctx.imageSmoothingQuality='high';ctx.drawImage(small,0,0,W,W)}
+ const small=smallFor(canvas);small.getContext('2d').putImageData(img,0,0);ctx.imageSmoothingQuality='high';ctx.drawImage(small,0,0,W,W)}
 // ---------- the glow behind the page: the same picture, spread very wide ----------
 const WW=20,WH=40,wx=$('wash').getContext('2d'),wimg=wx.createImageData(WW,WH),glow=new Float32Array(WW*WH*3),spread=new Float32Array(WW*WH*16);
 for(let y=0,n=0;y<WH;y++)for(let x=0;x<WW;x++)for(let j=0;j<4;j++)for(let i=0;i<4;i++){const a=(x+.5)/WW-(i-1.5)*.36-.5,b=((y+.5)/WH-.27)*2.1-(j-1.5)*.36;spread[n++]=Math.exp(-(a*a+b*b)/.075)*Math.max(0,1-Math.pow(y/WH/.86,3))}
