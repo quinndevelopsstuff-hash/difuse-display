@@ -45,6 +45,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 #floodKeys{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}#floodKeys button{height:60px;border-radius:22px;background:var(--c)}#floodKeys button:disabled{opacity:.22}
 .mix{display:grid;grid-template-columns:54px 1fr 84px;align-items:center;gap:10px;min-height:48px}.mix output{text-align:right;font-size:14px;color:var(--dim)}.mix input::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--c) var(--at,50%),#454756 0)}.mix input::-moz-range-track{background:linear-gradient(90deg,var(--c) var(--at,50%),#454756 0)}#mixers{margin-bottom:10px}
 #lightPads{position:absolute;inset:0;display:grid;grid-template:repeat(4,1fr)/repeat(4,1fr)}#lightPads button{background:none;border-radius:20px;outline-offset:-5px}
+#kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}#kinds button{height:56px;padding:0}
 #gameSay{text-align:center;min-height:23px;margin-bottom:14px}#pads{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}#pads button{height:clamp(56px,10.5vh,110px);border-radius:26px;background:var(--c);opacity:.28;transition:opacity .12s}#pads.on button{opacity:.62}#pads button.lit,#pads.on button:active{opacity:1}
 .flip{flex:none;height:46px;padding:0 18px;border-radius:28px;font-weight:500}
 .set{min-height:124px;border-radius:28px;background:var(--card);text-align:left;padding:16px;display:flex;flex-direction:column;justify-content:space-between;gap:8px}.set em{font-style:normal;font-size:24px;line-height:1.1;font-weight:500}
@@ -127,6 +128,11 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 <div class="card" style="margin-top:16px"><div class="line"><label for="hue">Any color</label><button class="act" id="blue">Difuse blue</button></div><input id="hue" type="range" min="0" max="360" value="207"></div>
 <div class="card"><label class="line">Use it for lava, rain, fire and ripples<input id="follow" type="checkbox"></label></div></section>
 
+<section class="view" id="d-eyes" hidden><h1 tabindex="-1" style="margin-bottom:16px">Eyes</h1>
+<div class="shot"><canvas id="c4" width="480" height="480"></canvas></div>
+<div id="kinds" role="group" aria-label="Character"></div>
+<div class="card" style="margin-top:14px"><label class="line">Keep me company in Focus<input id="buddy" type="checkbox"></label></div></section>
+
 <section class="view" id="d-panel" hidden><h1 tabindex="-1" style="margin-bottom:16px">LED panel</h1>
 <div class="shot"><canvas id="c2" width="480" height="480"></canvas></div>
 <div class="card"><label class="line">Panel on<input id="lit" type="checkbox"></label><label class="line">Show the bare LEDs here<input id="bare" type="checkbox"></label><label class="line">Panel test<input id="test" type="checkbox"></label></div>
@@ -203,7 +209,7 @@ function play(now){requestAnimationFrame(play);if(offset===null||!q.length||now-
  const a=q[0],b=q[1]||a;if(at<a.ms)return;
  if(at>q[q.length-1].ms+60){if(q.length<3)lag=Math.min(1200,lag+15);return}   // ran dry: keep a bit more in hand
  const k=b.ms>a.ms?Math.min(1,(at-a.ms)/(b.ms-a.ms)):0;for(let i=0;i<768;i++)mix[i]=a.p[i]+(b.p[i]-a.p[i])*k;
- if(tab=='now')draw(mix,$('c'));else if(tab=='draw'){if(making==2)draw(mix,$('live'))}else if(open=='panel')draw(mix,$('c2'),$('bare').checked);else if(open=='game')draw(mix,$('c3'));else if(tab=='displays'&&last&&last.mode==2&&!last.timerShown&&!last.test)draw(mix,$('tiles').children[last.display].firstChild);
+ if(tab=='now')draw(mix,$('c'));else if(tab=='draw'){if(making==2)draw(mix,$('live'))}else if(open=='panel')draw(mix,$('c2'),$('bare').checked);else if(open=='eyes')draw(mix,$('c4'));else if(open=='game')draw(mix,$('c3'));else if(tab=='displays'&&last&&last.mode==2&&!last.timerShown&&!last.test)draw(mix,$('tiles').children[last.display].firstChild);
  if(shown%3==0)wash(mix);drawn=now;shown++}
 requestAnimationFrame(play);
 // ---------- drawing ----------
@@ -312,6 +318,12 @@ const COLORS=[['Difuse blue','#37a5f0',207],['Green','#3fd07c',145],['Gold','#ff
 $('dots').innerHTML=COLORS.map(([n,x],i)=>`<button data-i="${i}" aria-label="${n}" aria-pressed="false"><i style="background:${x}"></i></button>`).join('');
 function color(h){hold();if(last){last.sat=h<0?0:100;if(h>=0)last.hue=h;show(last,true)}h<0?send('s',0):send('k',h)}
 $('dots').onclick=e=>{const b=e.target.closest('button');if(b)color(COLORS[b.dataset.i][2])};$('blue').onclick=()=>color(207);
+// ---------- eyes ----------
+const EYES=21,KINDS=['Robot','Round','Cat','Cyclops','Angry','Sleepy'];
+$('kinds').innerHTML=KINDS.map((n,i)=>`<button class="flip" data-i="${i}" aria-pressed="false">${n}</button>`).join('');
+$('kinds').onclick=e=>{const i=e.target.dataset.i;if(!i)return;if(last)last.eyes=+i;send('C',i);pick(EYES,false)};   // shows them right away
+$('buddy').onchange=e=>{hold();send('B',+e.target.checked)};
+let reactIn=0;function react(won,after){clearTimeout(reactIn);reactIn=setTimeout(()=>boardOn&&send('E',won?1:2),after)}
 $('follow').onchange=e=>{hold();send('F',+e.target.checked)};
 // ---------- focus timer ----------
 let minutes=25;const two=n=>String(n).padStart(2,'0'),left=s=>s>=3600?(s/3600|0)+':'+two(s%3600/60|0)+':'+two(s%60):(s/60|0)+':'+two(s%60);
@@ -347,7 +359,7 @@ function easeBoard(){const c=PLAY[open]&&document.querySelector('#d-'+open+' can
 async function showBoard(p){board=p;boardOn=true;if(!easing){easing=true;requestAnimationFrame(easeBoard)}boardDirty=true;if(boardSending)return;boardSending=true;
  while(boardDirty&&boardOn){boardDirty=false;try{await get('/play',{method:'POST',body:board.slice()});await wait(50)}catch(e){boardDirty=true;await wait(500)}}
  boardSending=false;if(!boardOn)send('G',0)}
-function quitBoard(){clearTimeout(party);if(boardOn){boardOn=false;if(!boardSending)send('G',0)}}
+function quitBoard(){clearTimeout(party);clearTimeout(reactIn);if(boardOn){boardOn=false;if(!boardSending)send('G',0)}}
 setInterval(()=>{if(boardOn&&!document.hidden)get('/do?c=K&v=1',{method:'POST'}).catch(()=>{})},8000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&boardOn)showBoard(board)});
 let party=0;function cheer(p){let k=0;clearTimeout(party);const ring=()=>{if(!boardOn)return;const q=p.slice();if(k<9){for(let i=0;i<256;i++){const d=Math.hypot(i%N-7.5,(i>>4)-7.5),v=Math.max(0,1-Math.abs(d-k*1.4)/1.6)*200;for(let c=0;c<3;c++)q[i*3+c]=Math.max(q[i*3+c],v)}k++;party=setTimeout(ring,90)}showBoard(q)};ring()}   // a ring of light sweeps out
@@ -360,11 +372,11 @@ function floodTo(g,to){const from=g[0],out=g.slice(),stack=[0],own=new Uint8Arra
 // A good player's score: try every color, keep the 60 most promising boards, repeat
 function solveFlood(g){let set=[[g,0,[]]];for(let n=1;n<40;n++){const next=new Map();for(const[b,,path]of set)for(let c=0;c<5;c++)if(c!=b[0]){const[o]=floodTo(b,c),size=floodTo(o,c)[1],left=new Set(o).size;if(size==T*T)return[...path,c];const key=o.join('');if(!next.has(key))next.set(key,[o,size-left*2,[...path,c]])}set=[...next.values()].sort((a,b)=>b[1]-a[1]).slice(0,60)}return[]}
 const floodPicture=g=>{const p=new Uint8Array(768);for(let i=0;i<256;i++)p.set(FLOOD[g[(i>>5)*T+((i&15)>>1)]][1],i*3);return p};
-function newFlood(){do tilesNow=Array.from({length:T*T},()=>any(5));while(new Set(tilesNow).size<5);moves=0;parMoves=solveFlood(tilesNow).length;drawFlood();showBoard(floodPicture(tilesNow))}
+function newFlood(){clearTimeout(reactIn);do tilesNow=Array.from({length:T*T},()=>any(5));while(new Set(tilesNow).size<5);moves=0;parMoves=solveFlood(tilesNow).length;drawFlood();showBoard(floodPicture(tilesNow))}
 function drawFlood(){const done=tilesNow.every(c=>c==tilesNow[0]);$('floodPar').textContent=`Par ${parMoves}`;[...$('floodKeys').children].forEach((b,i)=>b.disabled=done||i==tilesNow[0]);
  $('floodSay').textContent=done?`Filled in ${moves}. `+(moves<parMoves?'You beat par!':moves==parMoves?'Right on par!':`${moves-parMoves} over par.`):moves?`${moves} ${moves==1?'move':'moves'}`:'Spread from the top left corner.'}
 $('floodKeys').innerHTML=FLOOD.map(([n,c],i)=>`<button data-i="${i}" aria-label="${n}" style="--c:rgb(${c.map(v=>Math.round(255*Math.pow(v/255,1/2.2)))})"></button>`).join('');
-function flood(c){if(c==tilesNow[0]||tilesNow.every(x=>x==tilesNow[0]))return;tilesNow=floodTo(tilesNow,c)[0];moves++;drawFlood();const p=floodPicture(tilesNow);tilesNow.every(x=>x==c)?cheer(p):showBoard(p)}
+function flood(c){clearTimeout(reactIn);if(c==tilesNow[0]||tilesNow.every(x=>x==tilesNow[0]))return;tilesNow=floodTo(tilesNow,c)[0];moves++;drawFlood();const p=floodPicture(tilesNow);if(tilesNow.every(x=>x==c)){cheer(p);react(moves<=parMoves+2,1100)}else showBoard(p)}
 $('floodKeys').onclick=e=>{if(e.target.dataset.i)flood(+e.target.dataset.i)};$('floodNew').onclick=newFlood;
 document.querySelector('#d-flood canvas').onclick=e=>{const b=e.target.getBoundingClientRect();flood(tilesNow[Math.min(7,(e.clientY-b.top)/b.height*T|0)*T+Math.min(7,(e.clientX-b.left)/b.width*T|0)])};
 // Color match: the top half is the target, the bottom half is your mix
@@ -376,25 +388,25 @@ function lab(c){const[r,g,b]=c.map(lamp),f=v=>v>.008856?Math.cbrt(v):7.787*v+16/
 const closeness=(a,b)=>{const p=lab(a),q=lab(b);return Math.round(100*Math.exp(-Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])/40))};
 function matchPicture(){const p=new Uint8Array(768),a=goal.map(v=>lamp(v)*200),b=mixed.map(v=>lamp(v)*200);for(let i=0;i<256;i++)p.set((i>>4)<8?a:b,i*3);return p}
 function newMatch(){turnNo=0;points=0;nextMatch()}
-function nextMatch(){turnNo++;checked=false;const was=goal;do goal=[0,1,2].map(()=>any(21)*5);while(Math.max(...goal)<60||closeness(goal,[50,50,50])>45||closeness(goal,was)>45);mixed=[50,50,50];sliders.forEach(s=>{s.value=50;s.disabled=false;fill(s)});drawMatch();showBoard(matchPicture())}
+function nextMatch(){clearTimeout(reactIn);turnNo++;checked=false;const was=goal;do goal=[0,1,2].map(()=>any(21)*5);while(Math.max(...goal)<60||closeness(goal,[50,50,50])>45||closeness(goal,was)>45);mixed=[50,50,50];sliders.forEach(s=>{s.value=50;s.disabled=false;fill(s)});drawMatch();showBoard(matchPicture())}
 function drawMatch(){const best=keep('matchBest');$('matchBest').textContent=best?`Best: ${best}`:'';const got=closeness(goal,mixed);
  document.querySelectorAll('.mix output').forEach((o,i)=>o.textContent=checked?`${mixed[i]}, was ${goal[i]}`:'');
  $('matchSay').textContent=!checked?`Color ${turnNo} of 5. Make the bottom match the top.`:turnNo<5?`${got} out of 100. Total ${points}.`:`${got} out of 100. You got ${points} of 500${points>=best?', your best yet!':'.'}`;
  $('matchGo').textContent=!checked?'Check':turnNo<5?'Next color':'Play again'}
 sliders.forEach((s,i)=>s.oninput=()=>{mixed[i]=+s.value;fill(s);showBoard(matchPicture())});
-$('matchGo').onclick=()=>{if(checked)return turnNo<5?nextMatch():newMatch();checked=true;sliders.forEach(s=>s.disabled=true);const got=closeness(goal,mixed);points+=got;if(turnNo==5&&points>keep('matchBest'))keep('matchBest',points);drawMatch();if(got>=90)cheer(matchPicture())};
+$('matchGo').onclick=()=>{if(checked)return turnNo<5?nextMatch():newMatch();checked=true;sliders.forEach(s=>s.disabled=true);const got=closeness(goal,mixed);points+=got;if(turnNo==5&&points>keep('matchBest'))keep('matchBest',points);drawMatch();if(got>=90)cheer(matchPicture());if(got>=90||got<50)react(got>=90,1800)};
 // Lights out: 4x4 lights, each 3x3 LEDs. A tap flips one and its neighbors.
 let lights=0,startLights=0,taps=0,parTaps=0,level=1;
 const flips=i=>[[0,0],[1,0],[-1,0],[0,1],[0,-1]].reduce((m,[a,b])=>{const x=i%4+a,y=(i>>2)+b;return x>=0&&y>=0&&x<4&&y<4?m|1<<y*4+x:m},0),FLIPS=Array.from({length:16},(_,i)=>flips(i));
 // The first row's taps decide the rest, so 16 tries find the shortest answer
 function solveLights(l){let best=null;for(let row=0;row<16;row++){let s=l,set=[];for(let i=0;i<16;i++)if(i<4?row>>i&1:s>>i-4&1){s^=FLIPS[i];set.push(i)}if(!s&&(!best||set.length<best.length))best=set}return best}
 function newLights(){level=Math.max(1,keep('lightsLevel'));dealLights()}
-function dealLights(){const want=Math.min(7,level+1);do{lights=0;const set=new Set();while(set.size<want)set.add(any(16));for(const i of set)lights^=FLIPS[i]}while(!lights||solveLights(lights).length!=want);parTaps=want;startLights=lights;taps=0;drawLights();showBoard(lightsPicture())}
+function dealLights(){clearTimeout(reactIn);const want=Math.min(7,level+1);do{lights=0;const set=new Set();while(set.size<want)set.add(any(16));for(const i of set)lights^=FLIPS[i]}while(!lights||solveLights(lights).length!=want);parTaps=want;startLights=lights;taps=0;drawLights();showBoard(lightsPicture())}
 function lightsPicture(){const p=new Uint8Array(768);for(let i=0;i<256;i++){const x=i&15,y=i>>4;if((x&3)<3&&(y&3)<3)spot16(p,x,y,lights>>(y>>2)*4+(x>>2)&1?[255,120,10]:[3,5,14])}return p}
 function drawLights(){$('lightsLevel').textContent='Level '+level;const n=`${taps} ${taps==1?'tap':'taps'}`;$('lightsSay').textContent=!lights?`All out in ${n}. `+(taps<=parTaps?'Perfect!':`${parTaps} was possible.`):taps?n:`Turn them all off. It takes ${parTaps} taps.`;$('lightsGo').textContent=lights?'Start over':'Next level';
  [...$('lightPads').children].forEach((b,i)=>b.setAttribute('aria-label',`Row ${(i>>2)+1}, column ${i%4+1}, ${lights>>i&1?'on':'off'}`))}
 $('lightPads').innerHTML='<button></button>'.repeat(16);
-$('lightPads').onclick=e=>{const i=[...$('lightPads').children].indexOf(e.target);if(i<0||!lights)return;lights^=FLIPS[i];taps++;if(!lights)keep('lightsLevel',level+1);drawLights();lights?showBoard(lightsPicture()):cheer(lightsPicture())};
+$('lightPads').onclick=e=>{const i=[...$('lightPads').children].indexOf(e.target);if(i<0||!lights)return;lights^=FLIPS[i];taps++;if(!lights)keep('lightsLevel',level+1);drawLights();if(lights)showBoard(lightsPicture());else{cheer(lightsPicture());react(true,1100)}};
 $('lightsGo').onclick=()=>{if(lights){lights=startLights;taps=0;drawLights();showBoard(lightsPicture())}else{level++;dealLights()}};
 // The list
 const GAMES=[['game','Color memory','Repeat the pattern'],['flood','Flood','Fill it with one color'],['match','Color match','Mix the same color'],['lights','Lights out','Turn them all off']];
@@ -412,7 +424,7 @@ $('gameGo').onclick=async()=>{if(playing&&game.state>0&&game.state<5)return stop
 pads.forEach((b,i)=>b.onpointerdown=()=>tap(i));$('pads').onclick=e=>{if(!e.detail){const i=pads.indexOf(e.target);if(i>=0)tap(i)}};   // detail is 0 when it's the keyboard
 function tap(i){if(!playing||game.state!=3||tapped>=game.round)return;tapped++;pads[i].classList.add('lit');setTimeout(()=>pads[i].classList.remove('lit'),180);drawGame();busy=busy.then(()=>get('/do?c=H&v='+i,{method:'POST'})).catch(()=>{})}
 // ---------- settings ----------
-const SETS=[['cycle','Cycle','Order and times'],['night','Night mode',''],['color','Color','Any color'],['panel','LED panel','Power and setup'],['place','Location','For the sun path'],['nets','Networks','Nearby'],['pi','Pi core',''],['about','About','Version']];
+const SETS=[['cycle','Cycle','Order and times'],['night','Night mode',''],['color','Color','Any color'],['eyes','Eyes','Pick a character'],['panel','LED panel','Power and setup'],['place','Location','For the sun path'],['nets','Networks','Nearby'],['pi','Pi core',''],['about','About','Version']];
 $('sets').innerHTML=SETS.map(([d,n,s])=>`<button class="set" data-d="${d}"><em>-</em><span><b>${n}</b><small>${s}</small></span></button>`).join('');
 $('sets').onclick=e=>{const b=e.target.closest('.set');if(b){history.pushState(0,'');go('settings',b.dataset.d);document.querySelector('#d-'+b.dataset.d+' h1').focus({preventScroll:true})}};
 const set=(d,v,s)=>{const b=$('sets').querySelector(`[data-d=${d}]`);b.querySelector('em').textContent=v;if(s)b.querySelector('small').textContent=s};
@@ -443,7 +455,7 @@ function info(s){switch(s.display){
  case 9:return!s.rise?'Still getting the time':Date.now()/1000<s.rise?'Sunrise at '+time(s.rise):'Sunset at '+time(s.set);
  case 10:{if(!s.rise)return'Still getting the time';const p=s.moon,n=p<7||p>353?'New moon':p<83?'Waxing crescent':p<97?'First quarter':p<173?'Waxing gibbous':p<187?'Full moon':p<263?'Waning gibbous':p<277?'Last quarter':'Waning crescent';
   return`${n}, ${Math.round((1-Math.cos(p*Math.PI/180))*50)}% lit. ${s.full<s.new?'Full':'New'} moon ${days(Math.min(s.full,s.new))}.`}
- case 11:return blank()?'Nothing yet. Open the Draw tab.':'Made by you';case 12:return'Steel wool and a 9 volt';case 13:return'Always a new game';case 14:return'Gas spiraling in';case 15:return'A star in its nebula';case 16:return'Up and away';case 17:return'Finding their rhythm';case 18:return'Pouring';case 19:return s.photos?s.photos==1?'One photo':s.photos+' photos, taking turns':'None yet. Add some in the Draw tab.';case 20:return s.text||'Nothing yet. Write it in the Draw tab.'}return''}
+ case 11:return blank()?'Nothing yet. Open the Draw tab.':'Made by you';case 12:return'Steel wool and a 9 volt';case 13:return'Always a new game';case 14:return'Gas spiraling in';case 15:return'A star in its nebula';case 16:return'Up and away';case 17:return'Finding their rhythm';case 18:return'Pouring';case 19:return s.photos?s.photos==1?'One photo':s.photos+' photos, taking turns':'None yet. Add some in the Draw tab.';case 20:return s.text||'Nothing yet. Write it in the Draw tab.';case 21:return KINDS[s.eyes]+', looking around'}return''}
 const write=(id,v)=>{const e=$(id);if(document.activeElement!==e)e.value=v};
 function show(s,mine){last=s;const run=s.mode==2;
  const[t,i]=s.updating>=0?['Updating',s.updating<100?s.updating+'% done':'Restarting']:s.party?['Happy New Year',String(new Date().getFullYear())]:s.game==200?['Playing','A game from a phone']:s.game?['Color memory','Round '+Math.max(1,s.game-1)]:s.test?['Panel test','What the real panel should show']:s.mode==0?['Asleep','Tap the panel to wake it']:s.mode==1?['Waking','Starting up']:s.mode==3?['Good night','Powering down']:s.address?['Hello','Open difuse.local on your phone']:s.timerShown?['Focus',s.timer>0?left(s.timer)+' left':'Time is up']:[NAMES[s.display],info(s)];
@@ -454,15 +466,15 @@ function show(s,mine){last=s;const run=s.mode==2;
  for(const k of steps){const b=$('tiles').children[k[0]];b.setAttribute('aria-pressed',k[0]==s.display&&run);b.querySelector('small').textContent=k[0]==ALBUM&&!s.photos||k[0]==WORDS&&!s.text?'None yet':k[1]?'Cycles for '+secs(k[2]):'Not in the cycle'}
  showText(s);drawFocus();$('where').textContent=crop?'Not on Difuse yet':run&&s.display==[ART,ALBUM,WORDS][making]&&!s.timerShown&&!s.test?'On Difuse now':making==2?'Up to 60 letters':!album?'Draw to show it':photos.length?'Tap one to show it':'Up to six';
  const on=steps.filter(k=>k[1]).length;set('cycle',on+' of '+steps.length);set('night',s.night?'On':'Off',hour(s.nightFrom)+' to '+hour(s.nightTo));set('color',s.sat<6?'White':(COLORS.find(c=>c[2]>=0&&Math.abs(s.hue-c[2])<3)||['Custom'])[0]);
- set('panel',s.panel==2?'Error':s.panel?'On':'Off');set('place',s.lat==40&&s.lon==-90?'Not set':'Set');set('nets',s.nets.length);set('pi',s.piKnown?s.piLoad+'%':'Quiet',s.piKnown?heat(s):'No news from fivepi');set('about',s.version);
+ set('panel',s.panel==2?'Error':s.panel?'On':'Off');set('place',s.lat==40&&s.lon==-90?'Not set':'Set');set('nets',s.nets.length);set('pi',s.piKnown?s.piLoad+'%':'Quiet',s.piKnown?heat(s):'No news from fivepi');set('about',s.version);set('eyes',KINDS[s.eyes]);[...$('kinds').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.eyes&&s.display==EYES));
  if(mine||held())return;
  write('bright',s.bright);$('brightNow').textContent=$('bright').value+'%';fill($('bright'));write('hue',s.hue);write('nb',s.nightBright);$('nbNow').textContent=$('nb').value+'%';fill($('nb'));
- $('follow').checked=s.follow;$('night').checked=s.night==1;$('lit').checked=s.panel==1;$('test').checked=s.test==1;$('lit').disabled=s.panel==2;$('setup').hidden=!s.test;layout=s;
+ $('follow').checked=s.follow;$('buddy').checked=s.focusEyes==1;$('night').checked=s.night==1;$('lit').checked=s.panel==1;$('test').checked=s.test==1;$('lit').disabled=s.panel==2;$('setup').hidden=!s.test;layout=s;
  write('nf',clock(s.nightFrom));write('nt',clock(s.nightTo));if(!placing){write('lat',s.lat);write('lon',s.lon)}}
 function details(s){
  if(open=='nets'&&s.nets.length)$('nets').replaceChildren(...[...s.nets].sort((a,b)=>b.rssi-a.rssi).map(n=>{const l=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=n.name||'Hidden network';b.textContent='Channel '+n.ch+', '+n.rssi+' dBm';b.className='dim small';l.append(a,b);return l}));
  if(open=='pi')$('pi').textContent=s.piKnown?`fivepi is ${s.piLoad}% busy at ${heat(s)}. The display spins faster and turns red as it works harder.`:'Nothing from fivepi yet. On the Pi, run ./pi/install.sh in the Difuse folder once.';
- if(open=='about')$('facts').innerHTML=[['Version',s.version+(s.proven?'':', on trial')],['Running from',s.slot],['Up for',s.up<120?s.up+' sec':s.up<7200?Math.round(s.up/60)+' min':s.up<172800?Math.round(s.up/3600)+' hours':Math.round(s.up/86400)+' days'],[s.panel==1?'Power':'Power if the panel were on',s.watts+' W'],['Frames a second',`Board ${s.fps}, page ${fps}`],['Night mode',s.nightNow?'Dimmed now':'Not dimmed now'],['WiFi signal',s.rssi+' dBm']].map(([a,b])=>`<li><span>${a}</span><span class="dim">${b}</span></li>`).join('')}
+ if(open=='about')$('facts').innerHTML=[['Version',s.version+(s.proven?'':', on trial')],['Running from',s.slot],['Up for',s.up<120?s.up+' sec':s.up<7200?Math.round(s.up/60)+' min':s.up<172800?Math.round(s.up/3600)+' hours':Math.round(s.up/86400)+' days'],[s.panel==1?'Power':'Power if the panel were on',s.watts+' W'],['Frames a second',`Board ${s.fps}, page ${fps}`],['Night mode',s.nightNow?'Dimmed now':'Not dimmed now'],['WiFi signal',s.rssi+' dBm'],['Lost WiFi',s.drops==1?'Once':s.drops+' times'],['Free memory',Math.round(s.free/1024)+' KB, least '+Math.round(s.least/1024)],['Last start',{1:'Plugged in',3:'Restarted itself',4:'Crashed',5:'Stuck',6:'Stuck',7:'Stuck',9:'Low power'}[s.why]||'Code '+s.why]].map(([a,b])=>`<li><span>${a}</span><span class="dim">${b}</span></li>`).join('')}
 $('address').onclick=()=>{send('A',1);toast('Scrolling difuse.local across the panel')};
 let version='';
 async function status(){try{const s=await get('/status');if(s.mode===undefined)return;

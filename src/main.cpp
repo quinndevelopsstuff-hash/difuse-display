@@ -10,6 +10,7 @@
 #include <esp_ota_ops.h>
 #include <Update.h>
 #include <esp_random.h>
+#include <esp_system.h>
 #include <esp_wifi.h>
 #include <lwip/sockets.h>
 #include <sys/time.h>
@@ -26,7 +27,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.20";
+const char* VERSION_NAME = "0.21";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -464,6 +465,7 @@ String quoted(const String& s) {
   return o + "\"";
 }
 
+std::atomic<int> wifiDrops{0};  // times it lost WiFi since it started
 bool proven = false;  // this version has run well enough to keep
 
 void shareStatus(bool timeKnown) {
@@ -482,6 +484,10 @@ void shareStatus(bool timeKnown) {
   char textColor[8];
   snprintf(textColor, sizeof textColor, "%02x%02x%02x", difuse.textColor[0], difuse.textColor[1], difuse.textColor[2]);
   j += ",\"text\":" + quoted(difuse.text) + ",\"textColor\":" + quoted(textColor);
+  j += ",\"eyes\":" + String((int)difuse.eyeKind) + ",\"focusEyes\":" + String(difuse.focusEyes ? 1 : 0);
+  // For finding out why it stopped answering, if it ever does
+  j += ",\"free\":" + String((int)esp_get_free_heap_size()) + ",\"least\":" + String((int)esp_get_minimum_free_heap_size());
+  j += ",\"drops\":" + String(wifiDrops.load()) + ",\"why\":" + String((int)esp_reset_reason());
   j += ",\"photos\":" + String(difuse.photoCount) + ",\"address\":" + String(difuse.greeting ? 1 : 0);
   j += ",\"night\":" + String(nightMode ? 1 : 0) + ",\"updating\":" + String(updating() ? updateDone / 10 : -1);
   j += ",\"nightNow\":" + String(difuse.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
@@ -513,9 +519,13 @@ void shareStatus(bool timeKnown) {
 
 // ---------- WiFi connection ----------
 void onWifi(WiFiEvent_t event, WiFiEventInfo_t info) {
+  static bool was = false;
   if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+    was = true;
     Serial.println("\nConnected. Open http://" + String(HOSTNAME) + ".local  or  http://" + WiFi.localIP().toString());
   } else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+    if (was) wifiDrops++;
+    was = false;
     int why = info.wifi_sta_disconnected.reason;
     Serial.print("Not connected, reason " + String(why));
     if (why == 201) Serial.print(": can't find that network. Check the name, and that it has 2.4 GHz (this board has no 5 GHz)");
@@ -588,6 +598,8 @@ void setup() {
   prefs.getBytes("textColor", newTextColor, sizeof newTextColor);
   useText();
   met = prefs.getInt("met", 0);
+  difuse.eyeKind = (EyeKind)constrain(prefs.getInt("eyeKind", ROBOT), 0, EYE_KINDS - 1);
+  difuse.focusEyes = prefs.getInt("focusEyes", 1);
 
   WiFi.onEvent(onWifi);
   // Black pictures go out from the start, even with the panel switched off. That keeps stray signals from lighting
@@ -625,6 +637,9 @@ void loop() {
     if (c.what == 'H') difuse.press(c.value, t);
     if (c.what == 'A') addressUntil = c.value ? t + 25 : 0;  // twice around
     if (c.what == 'I' && difuse.photoCount) { difuse.cycling = false; difuse.wake(t); difuse.pick(PHOTOS, t); difuse.showPhoto(constrain(c.value, 0, MAX_PHOTOS - 1), t); }
+    if (c.what == 'E' && c.value > 0 && c.value < ACTS && difuse.mode() == RUNNING) difuse.react((Act)c.value, t);
+    if (c.what == 'C') { difuse.eyeKind = (EyeKind)constrain(c.value, 0, EYE_KINDS - 1); prefs.putInt("eyeKind", difuse.eyeKind); }
+    if (c.what == 'B') { difuse.focusEyes = c.value; prefs.putInt("focusEyes", difuse.focusEyes); }
     if (c.what == 'K') difuse.stillPlaying(t);
     if (c.what == 'd' && c.value >= 0 && c.value < DISPLAYS) { difuse.cycling = false; difuse.wake(t); difuse.pick((Display)c.value, t); }
     if (c.what == 'a') { difuse.cycling = true; difuse.wake(t); difuse.pick(difuse.display(), t); }

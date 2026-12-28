@@ -30,7 +30,9 @@ In the Draw tab, tap Text to show a message of up to 60 letters, numbers and pun
 
 ## Eyes
 
-Two robot eyes that look around, blink, and now and then get happy, curious, sleepy or surprised. They use the color you pick.
+Two robot eyes that look around, blink, and now and then get happy, curious, sleepy or surprised. They use the color you pick. Settings, Eyes has six characters: robot, round, cat, cyclops, angry and sleepy.
+
+They also cheer or droop when a game ends, and keep you company inside the ring of the focus timer.
 
 ## Updating
 

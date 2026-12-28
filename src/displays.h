@@ -13,6 +13,8 @@ constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the
 enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, DISPLAYS };
 constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
 enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE };
+enum EyeKind { ROBOT, ROUND, CAT, CYCLOPS, ANGRY, DROWSY, EYE_KINDS };
+enum Act { NO_ACT, CHEER, DROOP, ACTS };  // short things the eyes do on top of whatever is showing
 enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
 
 // What the cycle shows: every display once, in order, each on or off and with its own time.
@@ -98,12 +100,16 @@ struct Net {            // one WiFi network, drawn as a blob
 inline float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 inline float ease(float v) { v = clamp01(v); return v * v * (3 - 2 * v); }
 
+// What a cheek pushing up from below leaves of an eye
+inline float cheekAt(float px, float py, float wide, float tall, float happy) {
+  float r = 1.45f * wide;
+  return clamp01(hypotf(px, py - tall - r + happy * (tall * 1.05f + 0.9f)) - r + 0.5f);
+}
 // How much of a robot eye covers a light px, py from its middle. Happy pushes a cheek up from below.
 inline float eyeAt(float px, float py, float wide, float tall, float happy) {
   float round = fminf(wide, tall) * 0.9f, qx = fabsf(px) - wide + round, qy = fabsf(py) - tall + round;
   float v = clamp01(0.5f - (hypotf(fmaxf(qx, 0), fmaxf(qy, 0)) + fminf(fmaxf(qx, qy), 0) - round));
-  if (happy > 0.01f) v *= clamp01(hypotf(px, py - tall - 3.4f + happy * (tall * 1.05f + 0.9f)) - 2.9f);
-  return v;
+  return happy > 0.01f ? v * cheekAt(px, py, wide, tall, happy) : v;
 }
 
 // The updating screen: the eyes follow the end of a bar as it fills, then smile. done is 0 to 1.
@@ -157,6 +163,10 @@ class Difuse {
   char text[MAX_TEXT + 1] = "";
   uint8_t textColor[3] = {0, 140, 255};
   void setText(const char* words) { strncpy(text, words, MAX_TEXT); text[MAX_TEXT] = 0; message.set(text); textScroll = 0; sizeText(); }
+  EyeKind eyeKind = ROBOT;
+  bool focusEyes = true;              // the eyes keep you company during the focus timer
+  void react(Act a, double t) { act = a; actAt = t; }
+  bool reacting() const { return act != NO_ACT; }
   bool greeting = false;              // scrolls difuse.local, for someone who hasn't found the page yet
   Cycle cycle;
   bool cycling = true;
@@ -194,13 +204,13 @@ class Difuse {
   // Color memory: it flashes a pattern on four pads, someone repeats it on the page, and it gets one longer each round
   GameState game = NO_GAME;
   int gameRound = 0, gameGot = 0, gameBest = 0;
-  void startGame(double t) { gameRound = 0; gameGot = 0; setGame(GET_READY, t); pad = -1; }
-  void endGame() { game = NO_GAME; }
+  void startGame(double t) { bestBefore = gameBest; act = NO_ACT; gameRound = 0; gameGot = 0; setGame(GET_READY, t); pad = -1; }
+  void endGame() { game = NO_GAME; act = NO_ACT; }
 
   // The other games run on the phone, which sends a picture after every move and checks in every few seconds.
   // Half a minute without hearing from it ends the game.
   uint8_t picture[PIXELS * 3] = {};
-  void showPicture(double t) { setGame(PICTURE, t); }
+  void showPicture(double t) { setGame(PICTURE, t); if (t - actAt > 0.7) act = NO_ACT; }  // the next move ends a reaction
   void stillPlaying(double t) { if (game == PICTURE) gameAt = t; }
   void press(int k, double t) {
     if (game != YOUR_TURN || k < 0 || k > 3) return;
@@ -274,6 +284,10 @@ class Difuse {
     if (game != NO_GAME) stepGame(t);
     gameFade = clamp01(gameFade + (game != NO_GAME ? dt : -dt) / 0.5f);
     if (gameFade > 0) { cover(gameFade); bursts *= 1 - gameFade; drawGame(t, gameFade); }
+    if (act != NO_ACT && t - actAt > (act == CHEER ? 2.8 : 3.2)) act = NO_ACT;
+    if (act != NO_ACT) acting = act;
+    actFade = clamp01(actFade + (act != NO_ACT ? dt : -dt) / 0.3f);
+    if (actFade > 0) { cover(actFade); bursts *= 1 - actFade; drawAct(t, actFade); }
     partyFade = clamp01(partyFade + (party ? dt : -dt) / 1.5f);
     if (partyFade > 0) { cover(partyFade); bursts = fmaxf(bursts, partyFade); }
     if (bursts > 0) drawFireworks(dt, bursts);
@@ -841,19 +855,87 @@ class Difuse {
     float quick = 1 - expf(-dt * (mood == SLEEPY ? 5 : 17));
     lookX += (goalX - lookX) * quick; lookY += (goalY - lookY) * quick;
 
-    float open = blinkAge < 0.09f ? 1 - blinkAge / 0.09f : ease((blinkAge - 0.12f) / 0.16f);
-    open *= ease((eyesAge - 0.4f) / 0.5f) * (1 - 0.6f * feel[SLEEPY]);
-    for (int side = -1; side <= 1; side += 2) {
-      float near = 1 + 0.13f * side * lookX;  // the eye on the side it looks toward gets bigger
-      float wide = 2.35f * near * (1 + 0.08f * feel[SURPRISED]), tall = 3.7f * near * (1 + 0.17f * feel[SURPRISED] - 0.12f * feel[HAPPY]);
-      tall *= 1 + feel[CURIOUS] * (side * (goalX < 0 ? -1 : 1) > 0 ? 0.12f : -0.3f);
-      float x = 7.5f + side * 3.75f + 1.5f * lookX, y = 7.5f + 2.6f * lookY + 1.2f * feel[SLEEPY] + tall * (1 - open) * 0.25f;
-      tall = fmaxf(0.55f, tall * open);
+    Look l;
+    l.x = lookX; l.y = lookY; l.happy = feel[HAPPY]; l.curious = feel[CURIOUS] * (goalX < 0 ? -1 : 1); l.sleepy = feel[SLEEPY]; l.surprised = feel[SURPRISED];
+    l.open = (blinkAge < 0.09f ? 1 - blinkAge / 0.09f : ease((blinkAge - 0.12f) / 0.16f)) * ease((eyesAge - 0.4f) / 0.5f);
+    paintEyes(l, f);
+  }
+
+  struct Look { float x = 0, y = 0, open = 1, happy = 0, sad = 0, curious = 0, sleepy = 0, surprised = 0, hop = 0; };
+
+  // Draws the chosen pair of eyes. x and y are where they look, from -1 to 1.
+  void paintEyes(const Look& l, float f, float size = 1) {
+    struct Shape { float wide, tall, gap, goX, goY; };
+    static const Shape SHAPES[EYE_KINDS] = {{2.35f, 3.7f, 3.75f, 1.5f, 2.6f}, {3.2f, 3.2f, 3.8f, 0.5f, 1.2f}, {3.4f, 3.1f, 3.95f, 0.5f, 1.4f},
+                                            {5.6f, 5.4f, 0, 0.8f, 1}, {2.8f, 3.2f, 3.8f, 1.3f, 2.4f}, {2.8f, 3.5f, 3.75f, 1.3f, 2}};
+    const Shape& k = SHAPES[eyeKind];
+    bool one = eyeKind == CYCLOPS, ball = one || eyeKind == ROUND, lids = ball || eyeKind == CAT;
+    float open = l.open * (1 - 0.6f * l.sleepy) * (eyeKind == DROWSY ? 0.5f + 0.4f * l.surprised + 0.35f * l.happy : 1);
+    float slant = (eyeKind == ANGRY ? 1 - l.happy : 0) * (1 - l.sad) - l.sad;  // above 0 is angry, below is sad
+    for (int side = one ? 0 : -1; side <= 1; side += 2) {
+      float near = 1 + 0.13f * side * l.x;  // the eye on the side it looks toward gets bigger
+      float wide = k.wide * near * (1 + 0.08f * l.surprised), tall = k.tall * near * (1 + (one ? 0.06f : 0.17f) * l.surprised - 0.12f * l.happy);
+      if (l.curious != 0 && !one) tall *= 1 + fabsf(l.curious) * (side * l.curious > 0 ? 0.12f : -0.3f);
+      float x = 7.5f + size * (side * k.gap + k.goX * l.x), y = 7.5f + size * (k.goY * l.y + 1.2f * l.sleepy + tall * (1 - open) * 0.25f) + l.hop;
+      if (!lids) tall = fmaxf(0.55f, tall * open);
+      float top = -tall + 1.6f * tall * (1 - open), low = fmaxf(top + 0.9f, tall - 0.4f * tall * (1 - open));  // lids that close over the eye
       for (int i = 0; i < PIXELS; i++) {
-        float v = eyeAt(i % N - x, i / N - y, wide, tall, feel[HAPPY]);
-        if (v > 0) add(i, f * v * 0.09f, f * v * 0.09f, f * v);
+        float px = (i % N - x) / size, py = (i / N - y) / size, v, white = 0.09f;
+        if (!lids) v = eyeAt(px, py, wide, tall, 0);
+        else {
+          v = ball ? clamp01(0.5f + (1 - hypotf(px / wide, py / tall)) * wide) : clamp01(0.5f + (tall * (1 - px * px / (wide * wide)) - fabsf(py)) * 0.75f);
+          if (v <= 0) continue;
+          v *= clamp01(0.5f + py - top) * clamp01(0.5f + low - py);
+          float awake = clamp01(open * 4 - 0.6f);
+          if (ball) {  // a white ball with a colored ring and a dark middle
+            float d = hypotf(px - l.x * wide * 0.4f, py - l.y * tall * 0.36f), dark = wide * (0.33f + 0.08f * l.surprised);
+            white = 0.62f * (1 - awake * clamp01(0.5f + dark + wide * 0.24f - d));
+            v *= 1 - awake * clamp01(0.5f + dark - d);
+          } else {     // a slit that opens wide when surprised
+            float slit = 1.05f + 0.8f * l.surprised, d = fabsf(px - l.x * 1.3f) / slit + fabsf(py - l.y * 0.4f) / (tall * 1.15f);
+            v *= 1 - awake * clamp01(0.5f + (1 - d) * slit * 1.8f);
+          }
+        }
+        if (l.happy > 0.01f) v *= cheekAt(px, py, wide, tall, l.happy);
+        if (slant != 0) {  // a straight lid, low on the inside when angry and on the outside when sad
+          float u = one ? -0.2f : fmaxf(-1, fminf(1, side * px / wide));
+          v *= clamp01(0.5f + py + tall - tall * 0.44f * fabsf(slant) * (slant > 0 ? 1 - u : 1 + u));
+        }
+        if (v > 0) add(i, f * v * white, f * v * white, f * v * (ball ? fmaxf(white, 0.8f) : 1));
       }
     }
+  }
+  static float blinkEvery(double t, float every) { float b = (float)fmod(t, every); return b < 0.09f ? 1 - b / 0.09f : ease((b - 0.12f) / 0.16f); }
+
+  // Little lights that pop up around happy eyes
+  void sparkle(float s, float f) {
+    for (int n = 0; n < 7; n++) {
+      float p = s * 1.5f + n * 0.37f, age = p - floorf(p);
+      int turn = (int)floorf(p);
+      float x = 1 + 13 * hash(n * 7 + 3, turn), y = hash(turn, n * 5 + 1) < 0.5f ? 1 + 2.2f * hash(turn + 9, n) : 12 + 2.2f * hash(turn + 9, n), v = f * sinf(age * (float)M_PI);
+      static const float PARTY[3][3] = {{1, .35f, .02f}, {1, .06f, .3f}, {.1f, .9f, .25f}};
+      dot(x, y, v * PARTY[n % 3][0], v * PARTY[n % 3][1], v * PARTY[n % 3][2]);
+    }
+  }
+
+  Act act = NO_ACT, acting = NO_ACT;
+  double actAt = -9;
+  float actFade = 0;
+  void drawAct(double t, float f) {
+    float s = (float)(t - actAt);
+    Look l;
+    if (acting == CHEER) {
+      l.surprised = 1 - ease((s - 0.25f) / 0.15f);
+      l.happy = ease((s - 0.25f) / 0.15f);
+      l.hop = 0.6f - 1.7f * l.happy * fabsf(sinf(s * 6.5f));
+      sparkle(s, f * l.happy);
+    } else {
+      l.sad = ease(s / 0.4f);
+      l.y = 0.75f * ease(s / 0.6f);
+      l.x = 0.55f * sinf(s * 3) * ease(s / 0.6f);  // a slow "no"
+      l.open = 0.85f * blinkEvery(s + 1, 2.4f);
+    }
+    paintEyes(l, f);
   }
 
   void drawFireflies(double t, float dt, float f) {
@@ -963,8 +1045,10 @@ class Difuse {
       pattern[gameRound++] = (uint8_t)(roll() * 4);
       setGame(WATCH, t);
     } else if (game == GAME_OVER && s > 20) endGame();
+    else if (game == GAME_OVER && s > 2.6f && actAt < gameAt) react(gameBest > bestBefore ? CHEER : DROOP, t);
     else if (game == PICTURE && s > 30) endGame();
   }
+  int bestBefore = 0;
   float shade[PIXELS][3] = {};
   bool picturing = false;
   void drawGame(double t, float f) {
@@ -1075,9 +1159,30 @@ class Difuse {
       float d = radius[i], lit = clamp01((left - angle[i]) * 40 + 0.5f);
       float ring = flaring ? 0 : clamp01(1.3f - fabsf(d - 6.6f)) * (lit * 0.88f + 0.05f);
       float core = clamp01(size + 1 - d) * calm, hot = clamp01(size * 0.7f - d) * 0.25f * calm;
-      if (flaring) { core = expf(-(d * d) / (size * size)) * (0.15f + 0.85f * flare); hot = expf(-(d * d) / 5) * flare * 0.8f; }
+      if (focusEyes) core = hot = 0;
+      else if (flaring) { core = expf(-(d * d) / (size * size)) * (0.15f + 0.85f * flare); hot = expf(-(d * d) / 5) * flare * 0.8f; }
       add(i, f * hot, f * ((ring + core) * 0.55f + hot), f * (ring + core + hot));
     }
+    if (!focusEyes) return;
+    Look l;
+    if (flaring) {  // time is up
+      float s = (float)(t - flareAt);
+      l.happy = ease(s / 0.3f);
+      l.hop = 0.6f - 1.7f * fabsf(sinf(s * 5)) * l.happy;
+      sparkle(s, f * l.happy);
+      paintEyes(l, f, 0.6f + 0.4f * ease(s / 0.6f));
+      return;
+    }
+    // They read along with your work, and look up at you now and then
+    float step = (float)fmod(t, 4.8), line = -0.6f, up = (float)fmod(t, 27);
+    for (int k = 1; k < 5; k++) line += 0.3f * ease((step - k * 0.8f) / 0.1f);
+    line -= 1.2f * ease((step - 4.65f) / 0.15f);
+    up = ease((up - 24) / 0.15f) * (1 - ease((up - 26.4f) / 0.15f));
+    l.x = line * (1 - up);
+    l.y = 0.6f * (1 - up);
+    l.happy = 0.75f * up * ease((float)(fmod(t, 27) - 24.8) / 0.2f);
+    l.open = (0.72f + 0.28f * up) * blinkEvery(t, 5.7f);
+    paintEyes(l, f * 0.55f, 0.6f);
   }
 
   // Brightness, then the power limit, then whole numbers for the LEDs
