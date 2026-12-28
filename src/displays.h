@@ -10,7 +10,9 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, ANT_FARM, CITY, SCUFFLE, FLOOD, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, ANT_FARM, CITY, SCUFFLE, FLOOD, LIGHTNING, CANDLE, DISPLAYS };
+// The Ambiance page's sliders, each 0 to 100. The page and the saved settings go by these numbers.
+enum Tune { STORM_OFTEN, STORM_FLASH, STORM_RAIN, STORM_FAR, CANDLE_FLICKER, CANDLE_SIZE, CANDLE_GLOW, CANDLE_COUNT, FIRE_SIZE, FIRE_SPEED, FIRE_SPARKS, FLY_COUNT, FLY_PACE, FLY_SYNC, TUNES };
 constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
 enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE, STACKER, BLOCKS };
 enum EyeKind { ROBOT, ROUND, CAT, CYCLOPS, ANGRY, DROWSY, EYE_KINDS };
@@ -23,7 +25,7 @@ struct Cycle {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
     {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30},
     {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30},
-    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}, {ANT_FARM, true, 60}, {CITY, true, 60}, {SCUFFLE, true, 60}, {FLOOD, false, 60}};
+    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}, {ANT_FARM, true, 60}, {CITY, true, 60}, {SCUFFLE, true, 60}, {FLOOD, false, 60}, {LIGHTNING, false, 60}, {CANDLE, true, 60}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -157,6 +159,10 @@ class Difuse {
   // The floodlight: one color, as bright as the power limit allows, day or night
   uint8_t flood[3] = {255, 255, 255};
   int warmth = 50;       // for white: 0 is cool, 100 is like a candle
+  uint8_t tune[TUNES] = {50, 70, 40, 30, 35, 50, 50, 0, 50, 50, 0, 55, 50, 50};
+  void strike() { strikeNow = true; }
+  static bool ambient(int d) { return d == LIGHTNING || d == CANDLE || d == FIRE || d == FIREFLIES; }
+  float dusk = 1;        // goes to 0 as the ambiance timer runs out
   bool redTint = false;  // at night, whatever still makes sense in one color turns red
   // How hard the Raspberry Pi is working: load 0 to 1, temperature in Celsius
   bool piKnown = false;
@@ -297,7 +303,7 @@ class Difuse {
       if (fade[ORB] > 0) drawOrb(t, fade[ORB] * clamp01(level.core));
       if (fade[LAVA] > 0) drawLava(t, fade[LAVA] * clamp01(level.core));
       if (fade[RAIN] > 0) drawRain(dt, fade[RAIN] * clamp01(level.core));
-      if (fade[FIRE] > 0) drawFire(t, fade[FIRE] * clamp01(level.core));
+      if (fade[FIRE] > 0) drawFire(t, dt, fade[FIRE] * clamp01(level.core));
       if (fade[RIPPLES] > 0) drawRipples(dt, fade[RIPPLES] * clamp01(level.core));
       if (fade[HEART] > 0) drawHeart(t, fade[HEART] * clamp01(level.core));
       if (fade[MOON] > 0) drawMoon(t, fade[MOON] * clamp01(level.core));
@@ -305,6 +311,8 @@ class Difuse {
       if (fade[LIFE] > 0) drawLife(dt, fade[LIFE] * clamp01(level.core));
       if (fade[BLACK_HOLE] > 0) drawBlackHole(t, dt, fade[BLACK_HOLE] * clamp01(level.core));
       if (fade[FIREFLIES] > 0) drawFireflies(t, dt, fade[FIREFLIES] * clamp01(level.core)); else swarmAge = -1;
+      if (fade[LIGHTNING] > 0) drawStorm(t, dt, fade[LIGHTNING] * clamp01(level.core)); else { strikeIn = 1.5f; strikeNow = false; }
+      if (fade[CANDLE] > 0) drawCandle(t, dt, fade[CANDLE] * clamp01(level.core));
       if (fade[EYES] > 0) drawEyes(t, dt, fade[EYES] * clamp01(level.core)); else eyesAge = -1;
       if (fade[HYPERSPACE] > 0) drawHyperspace(dt, fade[HYPERSPACE] * clamp01(level.core)); else jumpAt = -1;
       if (fade[TEXT] <= 0) textScroll = 0;
@@ -577,17 +585,130 @@ class Difuse {
     return top + (low - top) * b;
   }
 
-  void drawFire(double t, float f) {
-    float rise = (float)fmod(t * 2.6, 4096), sway = wave(t, 0.7) * 0.8f;
+  void drawFire(double t, float dt, float f) {
+    fireRise = fmodf(fireRise + dt * 2.6f * powf(3, tune[FIRE_SPEED] / 50.0f - 1), 4096);  // a third to three times the speed
+    float rise = fireRise, squat = powf(1.9f, 1 - tune[FIRE_SIZE] / 50.0f), sway = wave(t, 0.7) * 0.8f;
     for (int i = 0; i < PIXELS; i++) {
       float x = i % N, up = N - 1 - i / N;  // height above the bottom
       float n = 0.65f * hills(x * 0.27f + sway * up * 0.06f, up * 0.22f - rise + 4096) +
                 0.35f * hills(x * 0.6f + 40, up * 0.45f - rise * 1.7f + 8192);
       float middle = 1 - fabsf(x - 7.5f) / 11;
-      float heat = clamp01((n * 1.5f + 0.35f) * middle - up * 0.075f + (up < 2 ? 0.15f : 0));
+      float heat = clamp01((n * 1.5f + 0.35f) * middle - up * 0.075f * squat + (up < 2 ? 0.15f : 0));
       float red = ease(heat * 2.2f), gold = ease((heat - 0.35f) / 0.6f), tip = ease((heat - 0.8f) / 0.35f);
       if (followColor) add(i, f * tip * 0.5f, f * (red * 0.45f * 0.55f + tip * 0.4f), f * red * (0.45f + 0.55f * gold));
       else addPlain(i, f * red * (0.55f + 0.45f * gold), f * (gold * 0.36f + tip * 0.12f), f * tip * 0.05f);
+    }
+    // Sparks climb out of the flames, drifting and cooling
+    if (tune[FIRE_SPARKS] && (sparkIn -= dt) <= 0) {
+      sparkIn = (0.15f + roll()) * 60 / (tune[FIRE_SPARKS] + 8);
+      for (auto& k : embers) if (k.life <= 0) { k = {4 + 8 * roll(), 13, 5 + 4 * roll(), 1, roll() * 6}; break; }
+    }
+    for (auto& k : embers) if (k.life > 0) {
+      k.y -= k.speed * dt; k.life -= dt / 1.9f; k.x += dt * 1.6f * sinf(k.sway + k.y * 0.7f);
+      float v = f * clamp01(k.life * 1.6f) * (0.6f + 0.4f * roll());
+      if (k.y < 0) k.life = 0;
+      else if (followColor) tintDot(k.x, k.y, v * 0.4f, v * 0.7f, v); else dot(k.x, k.y, v, v * 0.42f * k.life, v * 0.04f);
+    }
+  }
+  float fireRise = 0, sparkIn = 1;
+  struct FireSpark { float x, y, speed, life, sway; } embers[10] = {};
+
+  // A candle or three. The flame breathes, leans and now and then ducks from a draft.
+  float draftIn = 4, draftAge = 9, draftTo = 1, flameClock = 0;
+  void drawCandle(double t, float dt, float f) {
+    float wild = tune[CANDLE_FLICKER] / 100.0f, size = 0.62f + 0.76f * tune[CANDLE_SIZE] / 100.0f, warm = tune[CANDLE_GLOW] / 100.0f;
+    int count = 1 + std::min(2, tune[CANDLE_COUNT] / 34);
+    flameClock = fmodf(flameClock + dt * (0.8f + 3.2f * wild), 4096);
+    draftAge += dt;
+    if ((draftIn -= dt) <= 0) { draftAge = 0; draftTo = roll() < 0.5f ? -1 : 1; draftIn = (3 + 9 * roll()) / (0.35f + 1.6f * wild); }
+    float draft = wild * draftAge * 5 * expf(1 - draftAge * 5 / 1.4f) / 1.4f;  // comes fast, settles slowly
+    static const float SPOT[3][3] = {{7.5f}, {4, 11}, {7.5f, 2.6f, 12.4f}}, TOP[3][3] = {{11.4f}, {11.6f, 9.8f}, {9.6f, 12, 11.2f}};
+    if (count > 1) size *= count == 2 ? 0.86f : 0.74f;
+    float glowing = 0;
+    for (int k = 0; k < count; k++) {
+      float x0 = SPOT[count - 1][k], top = TOP[count - 1][k], n = hills(flameClock + k * 37, 5.5f), n2 = hills(flameClock * 2.3f + k * 91, 9.5f);
+      float live = 1 + (0.10f + 0.75f * wild) * (0.65f * n + 0.35f * n2 - 0.5f) - 0.45f * draft, tall = 7.4f * size * live, wide = 2.0f * sqrtf(size) * (1.08f - 0.10f * live);
+      float lean = (0.25f + 2.6f * wild) * (hills(flameClock * 0.7f + k * 53, 2.5f) - 0.5f) + 2.6f * draft * draftTo, base = top - 0.6f, half = count == 1 ? 2.05f : 1.5f, w = 0;
+      glowing += live / count;
+      for (int i = 0; i < PIXELS; i++) {
+        float x = i % N, y = i / N, h = (base - y) / tall, r = 0, g = 0, b = 0;
+        // The halo in the air around it
+        float dx = x - x0 - lean * 0.4f, dy = y - (base - tall * 0.45f), halo = warm * 0.17f * live * expf(-(dx * dx + dy * dy) / (26 * size * size + 8));
+        r += halo; g += halo * 0.36f; b += halo * 0.035f;
+        // The wax, lit from above
+        if (y >= top - 0.5f) {
+          float side = clamp01(half + 0.5f - fabsf(x - x0)), lit = side * (0.07f + 0.34f * live * expf(-(y - top) / 1.5f));
+          r += lit; g += lit * 0.50f; b += lit * 0.17f;
+        }
+        // The flame: round at the bottom, a point at the top, darker by the wick
+        if (h > -0.12f && h < 1.1f) {
+          float up = clamp01(h);
+          if (i % N == 0) w = wide * sqrtf(up + 0.10f) * powf(1 - up * 0.97f, 0.8f) * 1.75f;  // once a row is enough
+          float d = fabsf(x - x0 - lean * up * up);
+          float edge = clamp01(w - d + 0.35f) * clamp01((1.05f - h) * tall * 0.8f) * clamp01((h + 0.12f) * tall), core = clamp01((w * 0.62f - d) * 1.1f + 0.2f) * edge;
+          float wick = 1 - 0.55f * expf(-(d * d) / 0.5f) * clamp01(1 - up * 5);
+          r += edge * (0.75f + 0.25f * core) * wick; g += edge * (0.20f + 0.34f * core) * wick; b += edge * core * 0.10f * wick + 0.10f * edge * clamp01(1 - up * 6);
+        }
+        addPlain(i, f * r, f * g, f * b);
+      }
+    }
+  }
+
+  // A storm at night: clouds, rain, and lightning. Each strike flickers up to three times and the next one waits at
+  // least 2 seconds, so there are never more than three flashes in any second, whatever the settings.
+  static constexpr float STRIKE_REST = 2;
+  float strikeIn = 1.5f, strikeAge = 99, strikeX = 8, strikeNear = 1, pulse[3] = {}, bolt[N] = {}, branch[N] = {}, rainClock = 0, cloudClock = 0;
+  int branchFrom = 0;
+  bool strikeNow = false;  // someone asked for one
+  void newStrike() {
+    float far = tune[STORM_FAR] / 100.0f;
+    strikeNear = clamp01(1 - far + 0.5f * (roll() - 0.5f));
+    strikeAge = 0; strikeX = 2 + 12 * roll();
+    pulse[0] = 1; pulse[1] = roll() < 0.75f ? 0.45f + 0.55f * roll() : 0; pulse[2] = pulse[1] > 0 && roll() < 0.45f ? 0.3f + 0.5f * roll() : 0;
+    float x = strikeX, side = roll() < 0.5f ? -1 : 1, bx = 0;
+    branchFrom = 4 + (int)(4 * roll());
+    for (int y = 0; y < N; y++) {
+      bolt[y] = x;
+      if (y == branchFrom) bx = x;
+      if (y > branchFrom) bx += side * (0.4f + 0.9f * roll());
+      branch[y] = y >= branchFrom && y < branchFrom + 6 ? bx : -9;
+      x = fminf(14.5f, fmaxf(0.5f, x + (roll() - 0.5f) * 3.1f - side * 0.15f));
+    }
+  }
+  void drawStorm(double t, float dt, float f) {
+    cloudClock = fmodf(cloudClock + dt * 0.22f, 4096);
+    strikeAge += dt; strikeIn -= dt;
+    if ((strikeIn <= 0 || strikeNow) && strikeAge > STRIKE_REST) {
+      newStrike(); strikeNow = false;
+      strikeIn = fmaxf(STRIKE_REST + 0.5f, 75 * powf(3.5f / 75, tune[STORM_OFTEN] / 100.0f) * (0.5f + roll()));  // about 75 seconds down to 3.5
+    }
+    float hot = 0;
+    for (int k = 0; k < 3; k++) { float s = strikeAge - k * 0.17f; if (s >= 0) hot += pulse[k] * expf(-s * 17); }
+    float after = strikeAge < 3 ? 0.22f * expf(-strikeAge * 3.2f) : 0, power = 0.12f + 0.88f * tune[STORM_FLASH] / 100.0f;
+    float sky = fminf(1, hot + after) * power, seen = clamp01((strikeNear - 0.35f) * 4);  // far away, only the clouds light up
+    for (int i = 0; i < PIXELS; i++) {
+      float x = i % N, y = i / N, c = 0.6f * hills(x * 0.21f + cloudClock, y * 0.34f + 3) + 0.4f * hills(x * 0.5f - cloudClock * 1.6f + 60, y * 0.6f + 9);
+      float cloud = c * clamp01(1.25f - y / 13), v = f * (0.012f + 0.075f * cloud);
+      float dx = x - strikeX, dy = y - (seen > 0.5f ? 2 : 12), wide = seen > 0.5f ? 90 : 34, lit = expf(-(dx * dx + dy * dy * (seen > 0.5f ? 0.45f : 1.6f)) / wide);
+      float s = f * sky * (0.25f + 0.75f * strikeNear) * lit * (seen > 0.5f ? 0.05f + 0.30f * c * c : 0.15f + 0.75f * c);
+      addPlain(i, v * 0.16f + s * 0.66f, v * 0.34f + s * 0.76f, v + s);
+    }
+    if (tune[STORM_RAIN]) {
+      float wet = tune[STORM_RAIN] / 100.0f, drops = 2 + 20 * wet;
+      rainClock = fmodf(rainClock + dt * (0.75f + 0.5f * wet), 4096);
+      for (int n = 0; n < drops; n++) {
+        float at = rainClock * (0.85f + 0.3f * hash(n, 7)) + hash(n, 3) * 9, fall = at - floorf(at), v = f * fminf(1, drops - n) * (0.05f + 0.07f * hash(n, 5) + 0.10f * sky);
+        float x = hash(n, (int)floorf(at) + 11) * 19 - 1 - 3.0f * fall, y = -2 + 19 * fall;
+        for (int k = 0; k < 4; k++) { float w = v * (0.85f - 0.2f * k); dot(x + 0.16f * k, y - k, w * 0.45f, w * 0.7f, w); }  // a streak, not a dot
+      }
+    }
+    if (seen > 0 && hot > 0.02f) {
+      float v = f * fminf(1, hot * 1.15f) * seen * (0.3f + 0.7f * power);
+      for (int y = 0; y < N; y++) {
+        float next = y + 1 < N ? bolt[y + 1] : bolt[y];
+        for (int k = 0; k < 3; k++) { float x = bolt[y] + (next - bolt[y]) * k / 3; dot(x, y + k / 3.0f, v * 0.62f, v * 0.66f, v * 0.8f); }
+        if (branch[y] > -1 && branch[y] < 16) dot(branch[y], y, v * 0.28f, v * 0.32f, v * 0.45f);
+      }
     }
   }
 
@@ -943,7 +1064,7 @@ class Difuse {
 
   // Fireflies: each keeps its own rhythm, but nudges it toward the flashes around it. That alone brings the whole
   // swarm into step, as in some real species (the Kuramoto model). Then they scatter and start over.
-  static constexpr int FLIES = 14;
+  static constexpr int FLIES = 24;
   struct Fly { float phase, pace, x, y, drift; } flies[FLIES] = {};
   float swarmAge = -1, together = 0;
 
@@ -1326,9 +1447,11 @@ class Difuse {
   }
 
   void drawFireflies(double t, float dt, float f) {
+    int count = 3 + tune[FLY_COUNT] * 21 / 100, across = count > 14 ? 5 : count > 6 ? 4 : 3;
+    float gap = 15.2f / across, down = 14.5f / ((count + across - 1) / across);
     if (swarmAge < 0 || together > 11) {
       for (int k = 0; k < FLIES; k++) {
-        if (swarmAge < 0) flies[k].drift = roll() * 100;
+        if (swarmAge < 0) { flies[k].drift = roll() * 100; flies[k].x = -99; }
         flies[k].phase = roll();
         flies[k].pace = 0.42f * (1 + 0.16f * (roll() - 0.5f));  // flashes a second
       }
@@ -1336,18 +1459,20 @@ class Difuse {
     }
     swarmAge += dt;
     float cx = 0, cy = 0;
-    for (auto& k : flies) { cx += cosf(k.phase * 2 * (float)M_PI) / FLIES; cy += sinf(k.phase * 2 * (float)M_PI) / FLIES; }
-    float agree = sqrtf(cx * cx + cy * cy), pull = 0.11f * ease((swarmAge - 6) / 22);
+    for (int n = 0; n < count; n++) { cx += cosf(flies[n].phase * 2 * (float)M_PI) / count; cy += sinf(flies[n].phase * 2 * (float)M_PI) / count; }
+    float agree = sqrtf(cx * cx + cy * cy), pace = powf(2.6f, tune[FLY_PACE] / 50.0f - 1), pull = 0.11f * tune[FLY_SYNC] / 50.0f * pace * ease((swarmAge - 6) / 22);
     if (agree > 0.93f) together += dt;
     for (int i = 0; i < PIXELS; i++) { float low = clamp01((i / N - 10) / 5.0f); addPlain(i, 0, f * 0.010f * low, f * (0.006f + 0.004f * low)); }
-    for (int n = 0; n < FLIES; n++) {
+    for (int n = 0; n < count; n++) {
       Fly& k = flies[n];
       float a = k.phase * 2 * (float)M_PI;
-      k.phase += dt * (k.pace + pull * (cy * cosf(a) - cx * sinf(a)));
+      k.phase += dt * (k.pace * pace + pull * (cy * cosf(a) - cx * sinf(a)));
       k.phase -= floorf(k.phase);
       // a loose grid, so they don't bunch up, with each one wandering around its spot
-      float x = 1.8f + (n % 4) * 3.9f + (n / 4 % 2 ? 0.9f : -0.4f) + 1.5f * wave(t, 0.31 + n * 0.017, k.drift);
-      float y = 2 + (n / 4) * 3.7f + 1.4f * wave(t, 0.27 + n * 0.013, k.drift * 1.7);
+      float homeX = gap * (n % across + 0.5f) + (n / across % 2 ? 0.65f : -0.65f) - 0.1f, homeY = down * (n / across + 0.5f) + 0.2f;
+      if (k.x < -50) { k.x = homeX; k.y = homeY; }
+      k.x += (homeX - k.x) * fminf(1, dt * 1.2f); k.y += (homeY - k.y) * fminf(1, dt * 1.2f);  // they fly over when the swarm changes size
+      float x = k.x + 1.5f * wave(t, 0.31 + n * 0.017, k.drift), y = k.y + 1.4f * wave(t, 0.27 + n * 0.013, k.drift * 1.7);
       float p = k.phase, v = f * (0.03f + (p < 0.06f ? ease(p / 0.06f) : expf(-(p - 0.06f) * 9)));
       for (int j = -2; j <= 3; j++) for (int i = -2; i <= 3; i++) {
         int px = (int)floorf(x) + i, py = (int)floorf(y) + j;
@@ -1614,7 +1739,7 @@ class Difuse {
   void finish(float beam) {
     float now = brightness + (fminf(brightness, nightBrightness) - brightness) * nightMix;
     now += (fmaxf(brightness, 0.8f) - now) * partyFade;  // New Year's is never dim
-    float scale = now * now, sum = 0;
+    float scale = now * now * dusk, sum = 0;
     for (auto& p : rgb) for (float& v : p) { v = clamp01(v) * scale; sum += v; }
     if (beam > 0) {
       float c[3];

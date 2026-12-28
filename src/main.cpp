@@ -28,7 +28,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.38";
+const char* VERSION_NAME = "0.39";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -43,6 +43,7 @@ double testUntil = 0;           // the panel test runs until then
 Preferences prefs;
 // Night mode, in minutes after midnight
 bool nightMode = false;
+double fadeAt = 0;           // when the ambiance timer turns the light off, or 0
 int floodSaved = 0xffffff;  // the floodlight's color
 int nightFrom = 22 * 60, nightTo = 7 * 60;
 // Where Difuse is, for sunrise and sunset. A rough guess until the page sets it.
@@ -338,7 +339,7 @@ esp_err_t takePlace(httpd_req_t* r) {  // POST /place?lat=40&lon=-90
   return httpd_resp_send(r, "ok", 2);
 }
 esp_err_t takeCycle(httpd_req_t* r) {  // POST /cycle?v=0.1.60-1.0.15
-  char query[360], v[300];
+  char query[400], v[340];
   Cycle c;
   if (httpd_req_get_url_query_str(r, query, sizeof query) != ESP_OK || httpd_query_key_value(query, "v", v, sizeof v) != ESP_OK || !c.read(v))
     return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Bad cycle");
@@ -484,7 +485,7 @@ void shareStatus(bool timeKnown) {
   j += ",\"channel\":" + String(WiFi.channel()) + ",\"rssi\":" + String(WiFi.RSSI());
   j += ",\"version\":" + quoted(VERSION_NAME) + ",\"slot\":" + quoted(esp_ota_get_running_partition()->label);
   j += ",\"up\":" + String((int)seconds()) + ",\"proven\":" + String(proven ? "true" : "false");
-  char cycle[300];
+  char cycle[340];
   difuse.cycle.write(cycle, sizeof cycle);
   j += ",\"cycle\":\"" + String(cycle) + "\",\"follow\":" + String(difuse.followColor ? "true" : "false");
   j += ",\"timer\":" + String((int)ceilf(difuse.timerLeft(seconds()))) + ",\"timerShown\":" + String(difuse.showingTimer() ? 1 : 0);
@@ -498,6 +499,9 @@ void shareStatus(bool timeKnown) {
   j += ",\"drops\":" + String(wifiDrops.load()) + ",\"why\":" + String((int)esp_reset_reason());
   j += ",\"photos\":" + String(difuse.photoCount) + ",\"address\":" + String(difuse.greeting ? 1 : 0);
   j += ",\"night\":" + String(nightMode ? 1 : 0) + ",\"updating\":" + String(updating() ? updateDone / 10 : -1);
+  j += ",\"tune\":[";
+  for (int i = 0; i < TUNES; i++) j += (i ? "," : "") + String((int)difuse.tune[i]);
+  j += "],\"fadeIn\":" + String(fadeAt ? std::max(1, (int)(fadeAt - seconds())) : 0);
   j += ",\"flood\":" + String(difuse.flood[0] << 16 | difuse.flood[1] << 8 | difuse.flood[2]) + ",\"warmth\":" + String(difuse.warmth);
   j += ",\"redTint\":" + String(difuse.redTint ? 1 : 0);
   j += ",\"nightNow\":" + String(difuse.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
@@ -657,6 +661,8 @@ void setup() {
   difuse.digital = prefs.getInt("digital", 0);
   difuse.redTint = prefs.getInt("redTint", 0);
   difuse.warmth = constrain(prefs.getInt("warmth", 50), 0, 100);
+  prefs.getBytes("tune", difuse.tune, sizeof difuse.tune);
+  for (auto& v : difuse.tune) v = std::min<uint8_t>(v, 100);
   floodSaved = prefs.getInt("flood", 0xffffff);
   for (int k = 0; k < 3; k++) difuse.flood[k] = floodSaved >> (16 - 8 * k);
   int peek = constrain(prefs.getInt("peek", 2), 0, 3);
@@ -718,6 +724,9 @@ void loop() {
       if (v != floodSaved) prefs.putInt("flood", floodSaved = v);
       difuse.cycling = false; difuse.wake(t); difuse.pick(FLOOD, t);
     }
+    if (c.what == 'm' && c.value >= 0 && c.value / 1000 < TUNES) { difuse.tune[c.value / 1000] = std::min(100, c.value % 1000); saveAt = t + 2; }  // 5080 sets slider 5 to 80
+    if (c.what == 'l') difuse.strike();
+    if (c.what == 'z') fadeAt = c.value > 0 ? t + std::min(c.value, 240) * 60 : 0;
     if (c.what == 'w') { difuse.warmth = constrain(c.value, 0, 100); saveAt = t + 2; }
     if (c.what == 'a') { difuse.cycling = true; difuse.wake(t); difuse.pick(difuse.display(), t); }
     if (c.what == 'p') difuse.toggle(t);
@@ -752,7 +761,7 @@ void loop() {
   if (wrote) { useText(); textSent = false; }
   xSemaphoreGive(lock);
   if (changed) {
-    char text[300];
+    char text[340];
     difuse.cycle.write(text, sizeof text);
     prefs.putString("cycle", text);
   }
@@ -793,6 +802,7 @@ void loop() {
   difuse.greeting = (!met && onlineAt && t < 600) || t < addressUntil;
   if (saveAt && t > saveAt) {
     prefs.putInt("bright", lroundf(difuse.brightness * 100)); prefs.putInt("hue", difuse.hue); prefs.putInt("sat", difuse.saturation); prefs.putInt("warmth", difuse.warmth);
+    prefs.putBytes("tune", difuse.tune, sizeof difuse.tune);
     saveAt = 0;
   }
 
@@ -862,6 +872,11 @@ void loop() {
   difuse.piKnown = heardPi && millis() - heardPi < 20000;
   difuse.piLoad = piLoad / 100.0f;
   difuse.piTemp = piTemp;
+  // The ambiance timer: the last minute dims slowly to black, then the light goes off. Choosing anything else ends it.
+  if (fadeAt && (difuse.mode() == ASLEEP || (t < fadeAt && (difuse.mode() == STOPPING || difuse.cycling || !Difuse::ambient(difuse.display()))))) fadeAt = 0;
+  if (fadeAt && t >= fadeAt && difuse.mode() == RUNNING) difuse.sleep(t);
+  float dusk = fadeAt ? fmaxf(0, fminf(1, (float)(fadeAt - t) / 60)) : 1;
+  difuse.dusk = fadeAt ? dusk * dusk : fminf(1, difuse.dusk + dt);
   difuse.render(t, hour, minute);
   gameNow[0] = difuse.game; gameNow[1] = difuse.arcade() ? difuse.score() : difuse.gameRound; gameNow[2] = difuse.arcade() ? difuse.arcadeOver() : difuse.gameGot; gameNow[3] = difuse.bestNow();
 
