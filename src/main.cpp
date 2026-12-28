@@ -541,7 +541,8 @@ void loadAnts() {
   SavedAnts saved = {};
   difuse.ants.dice = esp_random() | 1;
   size_t got = prefs.getBytes("ants", &saved, sizeof saved);
-  if (got != sizeof saved && got != 4 + 13 * N) {  // version 0.28 saved 13 rows, and those still fit difuse.ants.found(esp_random()); return; }
+  // Version 0.28 saved 13 rows, and those still fit
+  if (got != sizeof saved && got != 4 + 13 * N) { difuse.ants.found(esp_random()); return; }
   memcpy(difuse.ants.age, saved.age, sizeof saved.age);
   difuse.ants.settle();
   antsLeftAt = saved.at;
