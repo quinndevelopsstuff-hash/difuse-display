@@ -153,6 +153,8 @@ class Difuse {
   // Night mode: while night is true, brightness eases down to nightBrightness
   bool night = false;
   float nightBrightness = 0.2f;
+  int secondNow = 0;     // 0 to 59, for the digital clock's edge
+  bool redTint = false;  // at night, whatever still makes sense in one color turns red
   // How hard the Raspberry Pi is working: load 0 to 1, temperature in Celsius
   bool piKnown = false;
   float piLoad = 0, piTemp = 50;
@@ -266,6 +268,7 @@ class Difuse {
     bool timing = mode_ == RUNNING && showingTimer();
     if (mode_ != STOPPING) timerFade = clamp01(timerFade + (timing ? dt : -dt) / 0.8f);
     nightMix = clamp01(nightMix + (night ? dt : -dt) / 4);
+    redMix = clamp01(redMix + (night && redTint ? dt : -dt) / 4);
 
     if (mode_ == RUNNING && cycling && !timing) {
       const Cycle::Step& now = cycle.steps[cycle.find(current)];
@@ -280,7 +283,7 @@ class Difuse {
 
     memset(rgb, 0, sizeof rgb);
     pickColor();
-    if (mode_ == ASLEEP) drawAsleep(t);
+    if (mode_ == ASLEEP) { drawAsleep(t); redden(redMix); }
     else {
       if (fade[CLOCK] > 0) {
         bool numbers = digital && hourNow >= 0 && hour >= 0 && mode_ == RUNNING;  // waking up and waiting for the time still look like the ring
@@ -288,35 +291,37 @@ class Difuse {
         if (numbersFade < 1) drawClock(t, hour, minute, fade[CLOCK] * (1 - numbersFade));
         if (numbersFade > 0) drawDigital(dt, minute, fade[CLOCK] * numbersFade * clamp01(level.core));
       }
-      if (fade[WIFI_MAP] > 0) drawWifi(t, fade[WIFI_MAP] * clamp01(level.core));
       if (fade[ORB] > 0) drawOrb(t, fade[ORB] * clamp01(level.core));
       if (fade[LAVA] > 0) drawLava(t, fade[LAVA] * clamp01(level.core));
       if (fade[RAIN] > 0) drawRain(dt, fade[RAIN] * clamp01(level.core));
       if (fade[FIRE] > 0) drawFire(t, fade[FIRE] * clamp01(level.core));
       if (fade[RIPPLES] > 0) drawRipples(dt, fade[RIPPLES] * clamp01(level.core));
       if (fade[HEART] > 0) drawHeart(t, fade[HEART] * clamp01(level.core));
-      if (fade[PI_CORE] > 0) drawPi(t, dt, fade[PI_CORE] * clamp01(level.core));
-      if (fade[SUN] > 0) drawSun(t, fade[SUN] * clamp01(level.core));
       if (fade[MOON] > 0) drawMoon(t, fade[MOON] * clamp01(level.core));
-      if (fade[DRAWING] > 0) drawDrawing(fade[DRAWING] * clamp01(level.core));
-      if (fade[PHOTOS] > 0) drawPhotos(t, dt, fade[PHOTOS] * clamp01(level.core)); else photoFrom = t;
-      if (fade[TEXT] <= 0) textScroll = 0;
-      else if (textFits) drawBig(bigText, textColor, fade[TEXT] * clamp01(level.core));
-      else drawLine(message, textScroll, dt, fade[TEXT] * clamp01(level.core), textColor);
       if (fade[EMBER] > 0) drawEmber(dt, fade[EMBER] * clamp01(level.core));
       if (fade[LIFE] > 0) drawLife(dt, fade[LIFE] * clamp01(level.core));
       if (fade[BLACK_HOLE] > 0) drawBlackHole(t, dt, fade[BLACK_HOLE] * clamp01(level.core));
-      if (fade[NOVA] > 0) drawNova(t, dt, fade[NOVA] * clamp01(level.core)); else novaAge = -1;
       if (fade[FIREFLIES] > 0) drawFireflies(t, dt, fade[FIREFLIES] * clamp01(level.core)); else swarmAge = -1;
       if (fade[EYES] > 0) drawEyes(t, dt, fade[EYES] * clamp01(level.core)); else eyesAge = -1;
       if (fade[HYPERSPACE] > 0) drawHyperspace(dt, fade[HYPERSPACE] * clamp01(level.core)); else jumpAt = -1;
+      if (fade[TEXT] <= 0) textScroll = 0;
+      else if (textFits) drawBig(bigText, textColor, fade[TEXT] * clamp01(level.core));
+      else drawLine(message, textScroll, dt, fade[TEXT] * clamp01(level.core), textColor);
+      if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));
+      redden(redMix);
+      // From here on, displays that need their colors
+      if (fade[WIFI_MAP] > 0) drawWifi(t, fade[WIFI_MAP] * clamp01(level.core));
+      if (fade[PI_CORE] > 0) drawPi(t, dt, fade[PI_CORE] * clamp01(level.core));
+      if (fade[SUN] > 0) drawSun(t, fade[SUN] * clamp01(level.core));
+      if (fade[DRAWING] > 0) drawDrawing(fade[DRAWING] * clamp01(level.core));
+      if (fade[PHOTOS] > 0) drawPhotos(t, dt, fade[PHOTOS] * clamp01(level.core)); else photoFrom = t;
+      if (fade[NOVA] > 0) drawNova(t, dt, fade[NOVA] * clamp01(level.core)); else novaAge = -1;
       if (fade[AQUARIUM] > 0) drawAquarium(t, dt, fade[AQUARIUM] * clamp01(level.core)); else swimming = false;
       ants.step(dt);  // they never stop
       if (fade[ANT_FARM] > 0) ants.draw(rgb, fade[ANT_FARM] * clamp01(level.core), t);
       if (fade[CITY] > 0) { city.step(dt, hourNow < 0 ? 20 : hourNow); city.draw(rgb, fade[CITY] * clamp01(level.core), t, sunNow()); } else city.built = false;
       if (fade[SCUFFLE] > 0) { if (!scuffle.ready) { roll(); scuffle.dice = dice | 1; } scuffle.step(dt); scuffle.draw(rgb, fade[SCUFFLE] * clamp01(level.core), t); } else scuffle.ready = false;
       if (fade[SAND] > 0) drawSand(t, dt, fade[SAND] * clamp01(level.core));
-      if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));
     }
     float bursts = mode_ == ASLEEP ? 0 : fade[FIREWORKS] * clamp01(level.core);
     // The address waits until Difuse is awake and has nothing better to do
@@ -335,7 +340,7 @@ class Difuse {
     if (act != NO_ACT) acting = act;
     actFade = clamp01(actFade + (act != NO_ACT ? dt : -dt) / 0.3f);
     if (actFade > 0 && acting == PEEK) drawPeek(t, actFade);
-    else if (actFade > 0) { cover(actFade); bursts *= 1 - actFade; drawAct(t, actFade); }
+    else if (actFade > 0) { cover(actFade); bursts *= 1 - actFade; drawAct(t, actFade); redden(redMix * actFade); }
     partyFade = clamp01(partyFade + (party ? dt : -dt) / 1.5f);
     if (partyFade > 0) { cover(partyFade); bursts = fmaxf(bursts, partyFade); }
     if (bursts > 0) drawFireworks(dt, bursts);
@@ -397,6 +402,28 @@ class Difuse {
 
   // The clock in numbers: the hour on top in the chosen color, the minutes below in white. Digits melt into the next one.
   float ink[4][10] = {};  // how much of each digit shows, in each of the four places
+  // The outer edge of the panel has 4 x 16 - 4 = 60 LEDs, since each corner sits on two sides: one for every second.
+  // They go clockwise, and second 0 is at the top, just right of the middle.
+  static constexpr int EDGE = 4 * N - 4;
+  static_assert(EDGE == 60, "the seconds need exactly 60 LEDs around the edge");
+  static int edgeSpot(int s) {
+    constexpr int L = N - 1;
+    int k = (s + N / 2) % EDGE;  // counted from the top left corner
+    int x = k < L ? k : k < 2 * L ? L : k < 3 * L ? 3 * L - k : 0, y = k < L ? 0 : k < 2 * L ? k - L : k < 3 * L ? L : 4 * L - k;
+    return y * N + x;
+  }
+  float tick[EDGE] = {}, tock[EDGE] = {};  // the trail, and the bright one in front
+  void drawSeconds(float dt, float f, bool fresh) {
+    int now = secondNow;
+    for (int s = 0; s < EDGE; s++) {
+      float on = s <= now, first = s == now;
+      tick[s] = fresh ? on : tick[s] + (on - tick[s]) * clamp01(dt * (on ? 12 : 4));  // a full ring melts away at the new minute
+      tock[s] = fresh ? first : tock[s] + (first - tock[s]) * clamp01(dt * (first ? 18 : 6));
+      float v = f * (tick[s] * 0.2f + tock[s] * 0.4f);  // softer than the digits, so they stay easy to read
+      add(edgeSpot(s), v * 0.09f, v * 0.5f, v);
+    }
+  }
+
   void drawDigital(float dt, float minute, float f) {
     static const char* const DIGIT[10][6] = {{".####.", "##..##", "##..##", "##..##", "##..##", ".####."}, {"..##..", ".###..", "..##..", "..##..", "..##..", ".####."},
       {".####.", "##..##", "....##", "..###.", ".##...", "######"}, {"#####.", "....##", ".####.", "....##", "....##", "#####."}, {"##..##", "##..##", "##..##", "######", "....##", "....##"},
@@ -406,6 +433,7 @@ class Difuse {
     if (h == 0) h = 12;
     int want[4] = {h / 10, h % 10, m / 10, m % 10};
     bool fresh = fade[CLOCK] < 0.05f;
+    drawSeconds(dt, f, fresh);
     for (int p = 0; p < 4; p++) for (int d = 0; d < 10; d++) {
       float to = d == want[p] && !(p == 0 && d == 0);  // no zero in front of the hour
       ink[p][d] = fresh ? to : ink[p][d] + (to - ink[p][d]) * clamp01(dt * 5);
@@ -837,6 +865,16 @@ class Difuse {
       float q = (d - front) / 1.1f, edge = expf(-q * q) * shell;
       addPlain(i, f * (c[0] * lit + n[0] * fresh + g + b + edge * 0.90f), f * (c[1] * lit + n[1] * fresh + g * (0.85f - 0.5f * swell) + b * 0.80f + edge * 0.26f),
                   f * (c[2] * lit + n[2] * fresh + g * (0.7f - 0.6f * swell) + b * 0.62f + edge * 0.34f));
+    }
+  }
+
+  // Turns everything drawn so far red. White comes out brighter than blue, so an iris still shows in an eye.
+  float redMix = 0;
+  void redden(float mix) {
+    if (mix <= 0) return;
+    for (auto& p : rgb) {
+      float v = 0.4f * clamp01(p[0]) + 0.65f * clamp01(p[1]) + 0.4f * clamp01(p[2]);
+      p[0] += (v - p[0]) * mix; p[1] *= 1 - mix; p[2] *= 1 - mix;
     }
   }
 

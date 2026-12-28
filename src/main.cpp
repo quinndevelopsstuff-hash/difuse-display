@@ -28,7 +28,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.35";
+const char* VERSION_NAME = "0.36";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -497,6 +497,7 @@ void shareStatus(bool timeKnown) {
   j += ",\"drops\":" + String(wifiDrops.load()) + ",\"why\":" + String((int)esp_reset_reason());
   j += ",\"photos\":" + String(difuse.photoCount) + ",\"address\":" + String(difuse.greeting ? 1 : 0);
   j += ",\"night\":" + String(nightMode ? 1 : 0) + ",\"updating\":" + String(updating() ? updateDone / 10 : -1);
+  j += ",\"redTint\":" + String(difuse.redTint ? 1 : 0);
   j += ",\"nightNow\":" + String(difuse.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
   j += ",\"nightBright\":" + String((int)lroundf(difuse.nightBrightness * 100));
   j += ",\"piKnown\":" + String(difuse.piKnown ? "true" : "false") + ",\"piLoad\":" + String(piLoad.load()) + ",\"piTemp\":" + String(piTemp.load());
@@ -652,6 +653,7 @@ void setup() {
   difuse.focusEyes = prefs.getInt("focusEyes", 1);
   touchFeel = constrain(prefs.getInt("touch", 0), 0, 4);
   difuse.digital = prefs.getInt("digital", 0);
+  difuse.redTint = prefs.getInt("redTint", 0);
   int peek = constrain(prefs.getInt("peek", 2), 0, 3);
 
   WiFi.onEvent(onWifi);
@@ -714,6 +716,7 @@ void loop() {
     if (c.what == 'P') { panelOn = c.value; prefs.putInt("panelOn", panelOn); }
     if (c.what == 'S') { if (c.value > 0) difuse.startTimer(constrain(c.value, 1, 180) * 60, t); else difuse.stopTimer(t); }
     if (c.what == 'N') { nightMode = c.value; prefs.putInt("night", nightMode); }
+    if (c.what == 'R') { difuse.redTint = c.value; prefs.putInt("redTint", difuse.redTint); }
     if (c.what == 'U') { nightFrom = constrain(c.value, 0, 1439); prefs.putInt("nightFrom", nightFrom); }
     if (c.what == 'V') { nightTo = constrain(c.value, 0, 1439); prefs.putInt("nightTo", nightTo); }
     if (c.what == 'W') { int v = constrain(c.value, 10, 60); difuse.nightBrightness = v / 100.0f; prefs.putInt("nightBright", v); }
@@ -829,6 +832,7 @@ void loop() {
     hour = (local.tm_hour % 12 + minute) / 12;
     int at = local.tm_hour * 60 + local.tm_min;
     difuse.hourNow = at / 60.0f;
+    difuse.secondNow = std::min(59, local.tm_sec);  // 60 on a leap second
     static double antsSavedAt = t;
     if (antsLeftAt) {
       uint32_t away = now.tv_sec > (time_t)antsLeftAt ? (uint32_t)now.tv_sec - antsLeftAt : 0;

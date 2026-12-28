@@ -145,7 +145,8 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 
 <section class="view" id="d-night" hidden><h1 tabindex="-1">Night mode</h1>
 <div class="card" style="margin-top:16px"><label class="line">Dim at night<input id="night" type="checkbox"></label><label class="line">From<input id="nf" type="time" value="22:00"></label><label class="line">To<input id="nt" type="time" value="07:00"></label><p class="dim small" style="margin:10px 0 4px">The Eyes get sleepy at night too, each in their own way.</p></div>
-<div class="card"><label for="nb" style="display:flex;justify-content:space-between"><span>Night brightness</span><span id="nbNow">20%</span></label><input id="nb" type="range" min="10" max="60" value="20"></div></section>
+<div class="card"><label for="nb" style="display:flex;justify-content:space-between"><span>Night brightness</span><span id="nbNow">20%</span></label><input id="nb" type="range" min="10" max="60" value="20"></div>
+<div class="card"><label class="line">Red Tint<input id="redTint" type="checkbox"></label><p class="dim small" style="margin:10px 0 4px">Turns the clock, orb, eyes and other one-color displays red at night. Photos, WiFi, the ant farm and anything else that needs its colors keeps them.</p></div></section>
 
 <section class="view" id="d-color" hidden><h1 tabindex="-1">Color</h1>
 <div class="card" style="margin-top:16px"><div class="line"><label for="hue">Any color</label><button class="act" id="blue">Difuse blue</button></div><input id="hue" type="range" min="0" max="360" value="207"></div>
@@ -541,7 +542,7 @@ function drawSteps(){$('steps').innerHTML=steps.map((s,i)=>{const t=TIMES.includ
 function saveSteps(){hold();cycle=steps.map(s=>s.join('.')).join('-');if(last)last.cycle=cycle;drawSteps();if(last)show(last,true);get('/cycle?v='+cycle,{method:'POST'}).catch(()=>{cycle='';toast("That didn't save. Try again.")})}
 $('steps').onchange=e=>{const s=steps[e.target.closest('li').dataset.i];if(e.target.type=='checkbox'){if(!e.target.checked&&steps.filter(s=>s[1]).length<2){e.target.checked=true;toast('Keep at least one display in the cycle.');return}s[1]=+e.target.checked}else s[2]=+e.target.value;const id=e.target.id;saveSteps();$(id).focus()};
 $('steps').onclick=e=>{const b=e.target.closest('.mv');if(!b)return;const m=+b.dataset.m,i=+b.closest('li').dataset.i;[steps[i],steps[i+m]]=[steps[i+m],steps[i]];saveSteps();const row=$('steps').children[i+m];(row.querySelector(`[data-m="${m}"]:enabled`)||row.querySelector('.mv:enabled')).focus()};
-$('night').onchange=e=>{hold();send('N',+e.target.checked)};
+$('night').onchange=e=>{hold();send('N',+e.target.checked)};$('redTint').onchange=e=>{hold();send('R',+e.target.checked)};
 const mins=v=>{const[h,m]=v.split(':');return h*60+ +m},clock=m=>two(m/60|0)+':'+two(m%60),hour=m=>new Date(2026,0,1,m/60|0,m%60).toLocaleTimeString([],{hour:'numeric',minute:m%60?'2-digit':undefined});
 $('nf').onchange=e=>{if(e.target.value)send('U',mins(e.target.value))};$('nt').onchange=e=>{if(e.target.value)send('V',mins(e.target.value))};
 let placing=false;$('lat').oninput=$('lon').oninput=()=>placing=true;
@@ -574,7 +575,7 @@ function show(s,mine){last=s;const run=s.mode==2;
  set('panel',s.panel==2?'Error':s.panel?'On':'Off');set('place',s.lat==40&&s.lon==-90?'Not set':'Set');set('nets',s.nets.length);set('pi',s.piKnown?s.piLoad+'%':'Quiet',s.piKnown?heat(s):'No news from fivepi');set('about',s.version);set('eyes',KINDS[s.eyes]);[...$('kinds').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.eyes&&s.display==EYES));
  if(mine||held())return;
  write('bright',s.bright);$('brightNow').textContent=$('bright').value+'%';fill($('bright'));write('hue',s.hue);write('nb',s.nightBright);$('nbNow').textContent=$('nb').value+'%';fill($('nb'));
- $('follow').checked=s.follow;$('buddy').checked=s.focusEyes==1;set('clock',s.digital?'Digital':'Rings');[...$('faces').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.digital));write('peek',s.peek);write('feel',s.touch);$('feelNow').hidden=!s.touch;set('touch',['Off','Firm touch','Normal','Light touch','Extra light'][s.touch]);$('peekSay').textContent=PEEKS[s.peek];$('night').checked=s.night==1;$('lit').checked=s.panel==1;$('test').checked=s.test==1;$('lit').disabled=s.panel==2;$('setup').hidden=!s.test;layout=s;
+ $('follow').checked=s.follow;$('redTint').checked=s.redTint==1;$('buddy').checked=s.focusEyes==1;set('clock',s.digital?'Digital':'Rings');[...$('faces').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.digital));write('peek',s.peek);write('feel',s.touch);$('feelNow').hidden=!s.touch;set('touch',['Off','Firm touch','Normal','Light touch','Extra light'][s.touch]);$('peekSay').textContent=PEEKS[s.peek];$('night').checked=s.night==1;$('lit').checked=s.panel==1;$('test').checked=s.test==1;$('lit').disabled=s.panel==2;$('setup').hidden=!s.test;layout=s;
  write('nf',clock(s.nightFrom));write('nt',clock(s.nightTo));if(!placing){write('lat',s.lat);write('lon',s.lon)}}
 function details(s){
  if(open=='nets'&&s.nets.length)$('nets').replaceChildren(...[...s.nets].sort((a,b)=>b.rssi-a.rssi).map(n=>{const l=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=n.name||'Hidden network';b.textContent='Channel '+n.ch+', '+n.rssi+' dBm';b.className='dim small';l.append(a,b);return l}));
