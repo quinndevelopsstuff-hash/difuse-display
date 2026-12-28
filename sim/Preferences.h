@@ -2,8 +2,9 @@
 #include <string>
 struct Preferences {
   static std::string at(const char* k) { return std::string("/tmp/difuse-") + k; }
-  static bool kept(const char* k) { return !strcmp(k, "best") || !strcmp(k, "met") || !strcmp(k, "photos") || !strcmp(k, "eyeKind") || !strcmp(k, "focusEyes") || !strcmp(k, "peek") || !strcmp(k, "touch") || !strcmp(k, "digital") || !strcmp(k, "redTint") || !strcmp(k, "flood") || !strcmp(k, "warmth") || !strcmp(k, "border"); }
+  static bool kept(const char* k) { return !strcmp(k, "best") || !strcmp(k, "met") || !strcmp(k, "photos") || !strcmp(k, "eyeKind") || !strcmp(k, "focusEyes") || !strcmp(k, "peek") || !strcmp(k, "touch") || !strcmp(k, "digital") || !strcmp(k, "redTint") || !strcmp(k, "flood") || !strcmp(k, "warmth") || !strcmp(k, "border") || !strcmp(k, "bright"); }
   void begin(const char*) {}
+  void end() {}
   int getInt(const char* k, int d) { if (kept(k)) if (FILE* f = fopen(at(k).c_str(), "r")) { if (fscanf(f, "%d", &d)) {} fclose(f); } return d; }
   void putInt(const char* k, int v) { printf("saved %s %d\n", k, v); fflush(stdout); if (kept(k)) { FILE* f = fopen(at(k).c_str(), "w"); fprintf(f, "%d", v); fclose(f); } }
   String getString(const char* k, const char* d) { FILE* f = fopen(at(k).c_str(), "r"); if (!f) return d; char b[300] = {}; if (!fread(b, 1, 299, f)) b[0] = 0; fclose(f); return String(b); }

@@ -5,7 +5,8 @@
 
 class TouchSpot {
  public:
-  enum Event { NOTHING, TAP, DOUBLE_TAP, HOLD };
+  enum Event { NOTHING, TAP, DOUBLE_TAP, HOLD, LONG_HOLD };
+  static constexpr float LONG = 10;  // seconds
   int feel = 2;          // 1 needs a firm touch, 4 only the lightest
   bool pressed = false;
   bool justPressed = false;
@@ -13,6 +14,7 @@ class TouchSpot {
 
   void restart() { started = -1; pressed = justPressed = false; taps = 0; strength = 0; over = 0; }
 
+  float heldFor() const { return pressed ? (float)(last - pressedAt) : 0; }
   Event feed(uint32_t raw, double t) {
     float v = raw;
     justPressed = false;
@@ -29,7 +31,7 @@ class TouchSpot {
     strength = up / need;
     over = up > need * (pressed ? 0.55f : 1) ? over + 1 : 0;
     under = over ? 0 : under + 1;
-    if (!pressed && over >= 2) { pressed = justPressed = true; pressedAt = t; held = false; }
+    if (!pressed && over >= 2) { pressed = justPressed = true; pressedAt = t; held = longHeld = false; }
     else if (pressed && under >= 2) {
       pressed = false;
       if (!held) { taps++; tappedAt = t; }
@@ -39,6 +41,7 @@ class TouchSpot {
       noise += (fminf(fabsf(up), need) - noise) * fminf(1, dt / 4);
     }
     if (pressed && !held && t - pressedAt > 0.9) { held = true; taps = 0; return HOLD; }
+    if (pressed && !longHeld && t - pressedAt >= LONG) { longHeld = true; return LONG_HOLD; }
     if (pressed && t - pressedAt > 12) { restart(); return NOTHING; }  // nobody holds it that long, so something else changed
     if (taps && !pressed && t - tappedAt > 0.32) { Event e = taps > 1 ? DOUBLE_TAP : TAP; taps = 0; return e; }
     return NOTHING;
@@ -48,5 +51,5 @@ class TouchSpot {
   double started = -1, last = 0, pressedAt = 0, tappedAt = 0;
   float base = 0, noise = 0;
   int over = 0, under = 0, taps = 0;
-  bool held = false;
+  bool held = false, longHeld = false;
 };

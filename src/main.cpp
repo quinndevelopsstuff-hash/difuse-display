@@ -29,7 +29,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.46";
+const char* VERSION_NAME = "0.47";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -570,13 +570,16 @@ void onWifi(WiFiEvent_t event, WiFiEventInfo_t info) {
 // The touch spot: tap for the next display, tap twice for a feeling, hold to sleep. Off until it's switched on in
 // Settings, because a pin with nothing on it picks up anything.
 TouchSpot touch;
+bool restarting = false;  // the touch spot was held for 10 seconds
 void checkTouch(double t) {
   static int was = 0;
   int feel = touchFeel;
   if (feel != was) { was = feel; touch.feel = feel; touch.restart(); touchNow = 0; }
-  if (!feel || updating()) return;
+  if (!feel || updating()) { difuse.restartRing = 0; return; }
   TouchSpot::Event e = touch.feed(touchRead(TOUCH_PIN), t);
   touchNow = constrain((int)(touch.strength * 100), 0, 999);
+  difuse.restartRing = fmaxf(0, fminf(1, (touch.heldFor() - 3) / (TouchSpot::LONG - 3)));  // fills up as a warning. Letting go stops it.
+  if (e == TouchSpot::LONG_HOLD) { restarting = true; return; }
   if (difuse.arcade() && !difuse.arcadeOver()) {  // it's a button for the games, too
     if (touch.justPressed) { difuse.stillPlaying(t); if (difuse.game == STACKER || difuse.game == BLOCKS) difuse.playArcade(difuse.game == STACKER ? 0 : 2); }
     return;
@@ -611,7 +614,7 @@ void saveAnts() {
   difuse.ants.changed = false;
 }
 
-int savedBest = 0, savedStack = 0, savedBlocks = 0, savedCups = 0, savedBoss = 0;  // the best scores
+int savedBest = 0, savedStack = 0, savedBlocks = 0, savedCups = 0;  // the best scores
 bool partyOver = false;   // someone ended the New Year's fireworks early
 
 void useDrawing() {
@@ -664,7 +667,6 @@ void setup() {
   difuse.stackBest = savedStack = prefs.getInt("best2", 0);
   difuse.blocksBest = savedBlocks = prefs.getInt("best3", 0);
   difuse.cupsBest = savedCups = prefs.getInt("best4", 0);
-  difuse.bossBest = savedBoss = prefs.getInt("best5", 0);
   if (prefs.getBytes("drawing", newDrawing, sizeof newDrawing) == sizeof newDrawing) useDrawing();
   for (int n = constrain((int)prefs.getInt("photos", 0), 0, MAX_PHOTOS); newPhotoCount < n; newPhotoCount++) {
     char key[20];
@@ -724,7 +726,7 @@ void loop() {
       if (c.what == 'p') continue;  // a tap on the panel only ends it
     }
     if (c.what == 'G') {
-      if (c.value > 1) { difuse.wake(t); difuse.startArcade((GameState)constrain(STACKER + c.value - 2, STACKER, BOSS), t); }
+      if (c.value > 1) { difuse.wake(t); difuse.startArcade((GameState)constrain(STACKER + c.value - 2, STACKER, CUPS), t); }
       else if (c.value) difuse.startGame(t);
       else difuse.endGame();
     }
@@ -797,7 +799,7 @@ void loop() {
     difuse.wake(t);
     if (difuse.display() != DRAWING || difuse.showingTimer()) difuse.pick(DRAWING, t);
   }
-  if (saveDrawingAt && t > saveDrawingAt) { prefs.putBytes("drawing", difuse.drawing, sizeof difuse.drawing); saveDrawingAt = 0; }
+  if (saveDrawingAt && (t > saveDrawingAt || restarting)) { prefs.putBytes("drawing", difuse.drawing, sizeof difuse.drawing); saveDrawingAt = 0; }
   if (pictured) {
     savePhotosAt = t + 3;
     if (difuse.photoCount) {
@@ -808,7 +810,7 @@ void loop() {
       difuse.showPhoto(photoShown, t);
     } else if (difuse.display() == PHOTOS) difuse.show(CLOCK, t);  // the last one is gone
   }
-  if (savePhotosAt && t > savePhotosAt) { savePhotos(); savePhotosAt = 0; }
+  if (savePhotosAt && (t > savePhotosAt || restarting)) { savePhotos(); savePhotosAt = 0; }
   if (wrote) {
     prefs.putString("text", difuse.text);
     prefs.putBytes("textColor", difuse.textColor, sizeof difuse.textColor);
@@ -824,7 +826,7 @@ void loop() {
   else if (!onlineAt) onlineAt = t;
   if (pageOpened && !met) { met = true; prefs.putInt("met", 1); }
   difuse.greeting = (!met && onlineAt && t < 600) || t < addressUntil;
-  if (saveAt && t > saveAt) {
+  if (saveAt && (t > saveAt || restarting)) {
     prefs.putInt("bright", lroundf(difuse.brightness * 100)); prefs.putInt("hue", difuse.hue); prefs.putInt("sat", difuse.saturation); prefs.putInt("warmth", difuse.warmth);
     prefs.putInt("border", difuse.border);
     prefs.putBytes("tune", difuse.tune, sizeof difuse.tune);
@@ -835,7 +837,6 @@ void loop() {
   if (difuse.stackBest > savedStack) prefs.putInt("best2", savedStack = difuse.stackBest);
   if (difuse.blocksBest > savedBlocks) prefs.putInt("best3", savedBlocks = difuse.blocksBest);
   if (difuse.cupsBest > savedCups) prefs.putInt("best4", savedCups = difuse.cupsBest);
-  if (difuse.bossBest > savedBoss) prefs.putInt("best5", savedBoss = difuse.bossBest);
 
   updateNetworks(t, dt);
 
@@ -935,6 +936,19 @@ void loop() {
 #else
     neopixelWrite(BOARD_LED, 0, 0, blue);
 #endif
+  }
+
+  // Held for 10 seconds. The pass through this loop after that has saved whatever was still waiting, so now it can go.
+  // It's the same as pulling the plug, except that the panel keeps its power, so it's told to go dark first.
+  static int passes = 0;
+  if (restarting && ++passes > 1) {
+    if (difuse.ants.changed) saveAnts();
+    prefs.end();
+    static const uint8_t DARK[PIXELS * 3] = {};
+    for (int i = 0; i < 3; i++) { panel.show(DARK); delay(40); }
+    WiFi.disconnect();
+    delay(150);
+    esp_restart();
   }
 
   double spent = seconds() - t;
