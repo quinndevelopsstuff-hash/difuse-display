@@ -194,6 +194,7 @@ class Difuse {
   uint8_t textColor[3] = {0, 140, 255};
   void setText(const char* words) { strncpy(text, words, MAX_TEXT); text[MAX_TEXT] = 0; message.set(text); textScroll = 0; sizeText(); }
   EyeKind eyeKind = ROBOT;
+  int border = 0;                     // around the eyes: 0 is none, -1 matches them, or a color like 0xff0000
   bool digital = false;               // the clock in numbers instead of rings
   bool focusEyes = true;              // the eyes keep you company during the focus timer
   void react(Act a, double t) { act = a; actAt = t; }
@@ -329,6 +330,7 @@ class Difuse {
       if (fade[LIGHTNING] > 0) drawStorm(t, dt, fade[LIGHTNING] * clamp01(level.core)); else { strikeIn = 1.5f; strikeNow = false; }
       if (fade[CANDLE] > 0) drawCandle(t, dt, fade[CANDLE] * clamp01(level.core));
       if (fade[EYES] > 0) drawEyes(t, dt, fade[EYES] * clamp01(level.core)); else eyesAge = -1;
+      drawBorder(dt, fade[EYES] * clamp01(level.core));
       if (fade[HYPERSPACE] > 0) drawHyperspace(dt, fade[HYPERSPACE] * clamp01(level.core)); else jumpAt = -1;
       if (fade[TEXT] <= 0) textScroll = 0;
       else if (textFits) drawBig(bigText, textColor, fade[TEXT] * clamp01(level.core));
@@ -366,7 +368,7 @@ class Difuse {
     if (act != NO_ACT) acting = act;
     actFade = clamp01(actFade + (act != NO_ACT ? dt : -dt) / 0.3f);
     if (actFade > 0 && acting == PEEK) drawPeek(t, actFade);
-    else if (actFade > 0) { cover(actFade); bursts *= 1 - actFade; drawAct(t, actFade); redden(redMix * actFade); }
+    else if (actFade > 0) { cover(actFade); bursts *= 1 - actFade; drawAct(t, actFade); if (acting != ASK) drawBorder(0, fade[EYES] * actFade); redden(redMix * actFade); }
     partyFade = clamp01(partyFade + (party ? dt : -dt) / 1.5f);
     if (partyFade > 0) { cover(partyFade); bursts = fmaxf(bursts, partyFade); }
     if (bursts > 0) drawFireworks(dt, bursts);
@@ -1227,6 +1229,22 @@ class Difuse {
 
 
   // Draws the chosen pair of eyes. x and y are where they look, from -1 to 1.
+  // The LEDs on the very edge, around the eyes. Changes of color melt into each other.
+  float frame[3] = {}, frameFade = 0;
+  void drawBorder(float dt, float f) {
+    if (border) {
+      float to[3];
+      if (border < 0) for (int k = 0; k < 3; k++) to[k] = eyeKind == ROUND || eyeKind == CYCLOPS ? color[k] : 0.09f + 0.91f * color[k];  // the ring in a round eye, or the whole eye
+      else if (border == 0xffffff) { to[0] = 0.86f; to[1] = 1; to[2] = 0.68f; }  // white, as measured on this panel
+      else for (int k = 0; k < 3; k++) to[k] = (border >> (16 - 8 * k) & 255) / 255.0f;
+      for (int k = 0; k < 3; k++) frame[k] += (to[k] - frame[k]) * (frameFade <= 0 ? 1 : fminf(1, dt * 6));
+    }
+    frameFade = clamp01(frameFade + (border ? dt : -dt) / 0.4f);
+    // Dim enough that the eyes keep most of the power, and white, which needs the most, no more than the rest
+    float a = f * frameFade, strong = 0.38f * fminf(1, 1.6f / fmaxf(0.1f, frame[0] + frame[1] + frame[2]));
+    if (a > 0) for (int s = 0; s < EDGE; s++) for (int k = 0; k < 3; k++) { float& v = rgb[edgeSpot(s)][k]; v += (frame[k] * strong - v) * a; }
+  }
+
   void paintEyes(const Look& l, float f, float size = 1) {
     struct Shape { float wide, tall, gap, goX, goY; };
     static const Shape SHAPES[EYE_KINDS] = {{2.35f, 3.7f, 3.75f, 1.5f, 2.6f}, {3.2f, 3.2f, 3.8f, 0.5f, 1.2f}, {3.4f, 3.1f, 3.95f, 0.5f, 1.4f},

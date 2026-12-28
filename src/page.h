@@ -54,7 +54,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 .mix{display:grid;grid-template-columns:54px 1fr 84px;align-items:center;gap:10px;min-height:48px}.mix output{text-align:right;font-size:14px;color:var(--dim)}.mix input::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--c) var(--at,50%),#454756 0)}.mix input::-moz-range-track{background:linear-gradient(90deg,var(--c) var(--at,50%),#454756 0)}#mixers{margin-bottom:10px}
 #lightPads{position:absolute;inset:0;display:grid;grid-template:repeat(4,1fr)/repeat(4,1fr)}#lightPads{gap:10px}#lightPads button{background:var(--key);border-radius:22px}#lightPads button:active{background:#fff}
 #feelings{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:14px;padding:10px;border-radius:28px;background:var(--card)}#feelings button{height:50px;padding:0;border-radius:22px;background:none;font-size:27px;line-height:1}#feelings button:active{background:var(--key);transform:scale(1.15)}
-#kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}#kinds button{height:56px;padding:0}
+#edges{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));margin:0 -6px 12px}#edges button{height:44px;padding:0;background:none;display:grid;place-items:center}#edges i{width:min(26px,7vw);aspect-ratio:1;border-radius:50%}#edges [aria-pressed=true] i{box-shadow:0 0 0 3px var(--card),0 0 0 5px #fff}#edges .none{border:2px solid #777a8c;background:linear-gradient(135deg,#0000 46%,#777a8c 46% 54%,#0000 54%)}#edgeMatch{width:100%;height:50px;border-radius:25px;background:var(--key);font-weight:500}#edgeMatch[aria-pressed=true]{background:#fff;color:var(--bg)}#kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}#kinds button{height:56px;padding:0}
 #gameSay{text-align:center;min-height:23px;margin-bottom:14px}#pads{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}#pads button{height:clamp(56px,10.5vh,110px);border-radius:26px;background:var(--c);opacity:.28;transition:opacity .12s}#pads.on button{opacity:.62}#pads button.lit,#pads.on button:active{opacity:1}
 .flip{flex:none;height:46px;padding:0 18px;border-radius:28px;font-weight:500}
 .set{min-height:124px;border-radius:28px;background:var(--card);text-align:left;padding:16px;display:flex;flex-direction:column;justify-content:space-between;gap:8px}.set em{font-style:normal;font-size:24px;line-height:1.1;font-weight:500}
@@ -163,9 +163,10 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 <div class="shot"><canvas id="c5" width="480" height="480"></canvas></div>
 <div class="keys" id="faces" role="group" aria-label="Clock style"><button class="flip" data-i="0" aria-pressed="false">Rings</button><button class="flip" data-i="1" aria-pressed="false">Digital</button></div></section>
 
-<section class="view" id="d-eyes" hidden><h1 tabindex="-1" style="margin-bottom:16px">Eyes</h1>
+<section class="view" id="d-eyes" hidden><h1 tabindex="-1" style="margin-bottom:16px">Character</h1>
 <div class="shot"><canvas id="c4" width="480" height="480"></canvas></div>
 <div id="kinds" role="group" aria-label="Character"></div>
+<div class="card" style="margin-top:14px"><div class="line"><span>Border</span><span class="dim small" id="edgeSay"></span></div><div id="edges" role="group" aria-label="Border color"></div><button id="edgeMatch" aria-pressed="false">Match the eyes</button></div>
 <div class="card" style="margin-top:14px"><label class="line">Keep me company in Focus<input id="buddy" type="checkbox"></label><label class="line">Peek-a-boo<select id="peek"><option value="0">Off</option><option value="1">Rarely</option><option value="2">Sometimes</option><option value="3">Often</option></select></label><div class="line"><span class="dim small" id="peekSay"></span><button class="act" id="boo">Try it</button></div></div></section>
 
 <section class="view" id="d-touch" hidden><h1 tabindex="-1" style="margin-bottom:16px">Touch spot</h1>
@@ -253,6 +254,7 @@ function play(now){requestAnimationFrame(play);if(offset===null||!q.length||now-
  if(at>q[q.length-1].ms+60){if(q.length<3)lag=Math.min(1200,lag+15);return}   // ran dry: keep a bit more in hand
  const k=b.ms>a.ms?Math.min(1,(at-a.ms)/(b.ms-a.ms)):0;for(let i=0;i<768;i++)mix[i]=a.p[i]+(b.p[i]-a.p[i])*k;
  if(showing(last,28)&&last.tune[14]<50)for(let i=0;i<768;i+=3){mix[i]*=1.1;mix[i+1]*=.95;mix[i+2]*=1.16}
+ if(last&&last.border==0xffffff&&showing(last,EYES)&&!last.nightNow)for(let i=0;i<256;i++)if(i<16||i>239||i%16==0||i%16==15){mix[i*3]*=1.16;mix[i*3+2]*=1.45}   // the LEDs' white, as it looks on a phone
  if(flooding(last)&&last.flood==0xffffff){const s=white(warm),l=white(warm,LEDS);for(let i=0;i<768;i++)mix[i]*=s[i%3]/l[i%3]}
  if(tab=='now')draw(mix,$('c'));else if(open=='draw'){if(making==2)draw(mix,$('live'));if(making==3)draw(mix,$('lamp'))}else if(open=='mood')draw(mix,$('hearth'));else if(open=='panel')draw(mix,$('c2'),$('bare').checked);else if(open=='eyes')draw(mix,$('c4'));else if(open=='clock')draw(mix,$('c5'));else if(tab=='displays'&&last&&last.mode==2&&!last.timerShown&&!last.test&&tiles[last.display])draw(mix,tiles[last.display].firstChild);
  if(shown%3==0)wash(mix);drawn=now;shown++}
@@ -454,6 +456,11 @@ $('dots').onclick=e=>{const b=e.target.closest('button');if(b)color(COLORS[b.dat
 // ---------- eyes ----------
 const EYES=21,KINDS=['Robot','Round','Cat','Cyclops','Angry','Sleepy'];
 $('kinds').innerHTML=KINDS.map((n,i)=>`<button class="flip" data-i="${i}" aria-pressed="false">${n}</button>`).join('');
+// The border: no color, one of the floodlight's, or the same as the eyes
+let edge=0;$('edges').innerHTML=`<button data-v="0" aria-label="No border"><i class="none"></i></button>`+BEAMS.map(([n,c,v])=>`<button data-v="${v}" aria-label="${n}"><i style="background:rgb(${c.map(v=>Math.round(255*Math.pow(v/255,1/2.2)))})"></i></button>`).join('');
+function drawEdge(s){if(!held())edge=s.border||0;for(const b of $('edges').children)b.setAttribute('aria-pressed',b.dataset.v==edge);$('edgeMatch').setAttribute('aria-pressed',edge==-1);$('edgeSay').textContent=edge==-1?'Same as the eyes':edge?(BEAMS.find(b=>b[2]==edge)||['Custom'])[0]:'Off'}
+function setEdge(v){hold();edge=v;if(last){last.border=v;drawEdge(last)}send('e',v);if(!showing(last,EYES))pick(EYES,false)}   // shows it right away
+$('edges').onclick=e=>{const b=e.target.closest('button');if(b)setEdge(+b.dataset.v)};$('edgeMatch').onclick=()=>setEdge(edge==-1?0:-1);
 $('kinds').onclick=e=>{const i=e.target.dataset.i;if(!i)return;if(last)last.eyes=+i;send('C',i);pick(EYES,false)};   // shows them right away
 $('buddy').onchange=e=>{hold();send('B',+e.target.checked)};
 const FEEL=[['❤️','Love',3],['🤩','Starstruck',4],['😂','Laughing',5],['😢','Crying',6],['😡','Mad',7],['😵‍💫','Dizzy',8],['😱','Shocked',9],['😉','Wink',10],['😴','Asleep',11],['😎','Cool',12]];
@@ -627,7 +634,7 @@ $('gameGo').onclick=async()=>{if(playing&&game.state>0&&game.state<5)return stop
 pads.forEach((b,i)=>b.onpointerdown=()=>tap(i));$('pads').onclick=e=>{if(!e.detail){const i=pads.indexOf(e.target);if(i>=0)tap(i)}};   // detail is 0 when it's the keyboard
 function tap(i){if(!playing||game.state!=3||tapped>=game.round)return;tapped++;pads[i].classList.add('lit');setTimeout(()=>pads[i].classList.remove('lit'),180);drawGame();busy=busy.then(()=>get('/do?c=H&v='+i,{method:'POST'})).catch(()=>{})}
 // ---------- settings ----------
-const SETS=[['cycle','Cycle','Order and times'],['night','Night mode',''],['color','Color','Any color'],['clock','Clock','Rings or digital'],['eyes','Eyes','Pick a character'],['touch','Touch spot','On the back'],['panel','LED panel','Power and setup'],['place','Location','For the sun path'],['nets','Networks','Nearby'],['pi','Pi core',''],['about','About','Version']];
+const SETS=[['cycle','Cycle','Order and times'],['night','Night mode',''],['color','Color','Any color'],['clock','Clock','Rings or digital'],['eyes','Character','And a border'],['touch','Touch spot','On the back'],['panel','LED panel','Power and setup'],['place','Location','For the sun path'],['nets','Networks','Nearby'],['pi','Pi core',''],['about','About','Version']];
 $('sets').innerHTML=SETS.map(([d,n,s])=>`<button class="set" data-d="${d}"><em>-</em><span><b>${n}</b><small>${s}</small></span></button>`).join('');
 $('sets').onclick=e=>{const b=e.target.closest('.set');if(b){history.pushState(0,'');go('settings',b.dataset.d);document.querySelector('#d-'+b.dataset.d+' h1').focus({preventScroll:true})}};
 const set=(d,v,s)=>{const b=$('sets').querySelector(`[data-d=${d}]`);b.querySelector('em').textContent=v;if(s)b.querySelector('small').textContent=s};
@@ -671,7 +678,7 @@ function show(s,mine){last=s;const run=s.mode==2;
  $('showArt').hidden=making!=0||blank()||showing(s,ART);$('where').hidden=!$('showArt').hidden;
  showText(s);drawLight(s);if(open=='mood')drawTunes(s);drawFocus();$('where').textContent=crop?'Not on Difuse yet':run&&s.display==[ART,ALBUM,WORDS,LIGHT][making]&&!s.timerShown&&!s.test?'On Difuse now':making==3?'As bright as it can go':making==2?'Up to 60 letters':!album?'Draw to show it':photos.length?'Tap one to show it':'Up to six';
  const on=steps.filter(k=>k[1]).length;set('cycle',on+' of '+steps.length);set('night',s.night?'On':'Off',hour(s.nightFrom)+' to '+hour(s.nightTo));set('color',s.sat<6?'White':(COLORS.find(c=>c[2]>=0&&Math.abs(s.hue-c[2])<3)||['Custom'])[0]);
- set('panel',s.panel==2?'Error':s.panel?'On':'Off');set('place',s.lat==40&&s.lon==-90?'Not set':'Set');set('nets',s.nets.length);set('pi',s.piKnown?s.piLoad+'%':'Quiet',s.piKnown?heat(s):'No news from fivepi');set('about',s.version);set('eyes',KINDS[s.eyes]);[...$('kinds').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.eyes&&s.display==EYES));
+ set('panel',s.panel==2?'Error':s.panel?'On':'Off');set('place',s.lat==40&&s.lon==-90?'Not set':'Set');set('nets',s.nets.length);set('pi',s.piKnown?s.piLoad+'%':'Quiet',s.piKnown?heat(s):'No news from fivepi');set('about',s.version);set('eyes',KINDS[s.eyes]);drawEdge(s);[...$('kinds').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.eyes&&s.display==EYES));
  if(mine||held())return;
  write('bright',s.bright);$('brightNow').textContent=$('bright').value+'%';fill($('bright'));write('hue',s.hue);write('nb',s.nightBright);$('nbNow').textContent=$('nb').value+'%';fill($('nb'));
  $('follow').checked=s.follow;$('redTint').checked=s.redTint==1;$('buddy').checked=s.focusEyes==1;set('clock',s.digital?'Digital':'Rings');[...$('faces').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.digital));write('peek',s.peek);write('feel',s.touch);$('feelNow').hidden=!s.touch;set('touch',['Off','Firm touch','Normal','Light touch','Extra light'][s.touch]);$('peekSay').textContent=PEEKS[s.peek];$('night').checked=s.night==1;$('lit').checked=s.panel==1;$('test').checked=s.test==1;$('lit').disabled=s.panel==2;$('setup').hidden=!s.test;layout=s;

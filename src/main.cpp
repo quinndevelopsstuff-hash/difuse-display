@@ -28,7 +28,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.43";
+const char* VERSION_NAME = "0.44";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -513,6 +513,7 @@ void shareStatus(bool timeKnown) {
   j += ",\"tune\":[";
   for (int i = 0; i < TUNES; i++) j += (i ? "," : "") + String((int)difuse.tune[i]);
   j += "],\"fadeIn\":" + String(fadeAt ? std::max(1, (int)(fadeAt - seconds())) : 0);
+  j += ",\"border\":" + String(difuse.border);
   j += ",\"flood\":" + String(difuse.flood[0] << 16 | difuse.flood[1] << 8 | difuse.flood[2]) + ",\"warmth\":" + String(difuse.warmth);
   j += ",\"redTint\":" + String(difuse.redTint ? 1 : 0);
   j += ",\"nightNow\":" + String(difuse.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
@@ -672,6 +673,7 @@ void setup() {
   difuse.digital = prefs.getInt("digital", 0);
   difuse.redTint = prefs.getInt("redTint", 0);
   difuse.warmth = constrain(prefs.getInt("warmth", 50), 0, 100);
+  difuse.border = constrain(prefs.getInt("border", 0), -1, 0xffffff);
   prefs.getBytes("tune", difuse.tune, sizeof difuse.tune);
   for (auto& v : difuse.tune) v = std::min<uint8_t>(v, 100);
   floodSaved = prefs.getInt("flood", 0xffffff);
@@ -738,6 +740,7 @@ void loop() {
     if (c.what == 'm' && c.value >= 0 && c.value / 1000 < TUNES) { difuse.tune[c.value / 1000] = std::min(100, c.value % 1000); saveAt = t + 2; }  // 5080 sets slider 5 to 80
     if (c.what == 'l') difuse.strike();
     if (c.what == 'z') fadeAt = c.value > 0 ? t + std::min(c.value, 240) * 60 : 0;
+    if (c.what == 'e') { difuse.border = constrain(c.value, -1, 0xffffff); saveAt = t + 2; }
     if (c.what == 'w') { difuse.warmth = constrain(c.value, 0, 100); saveAt = t + 2; }
     if (c.what == 'a') { difuse.cycling = true; difuse.wake(t); difuse.pick(difuse.display(), t); }
     if (c.what == 'p') difuse.toggle(t);
@@ -813,6 +816,7 @@ void loop() {
   difuse.greeting = (!met && onlineAt && t < 600) || t < addressUntil;
   if (saveAt && t > saveAt) {
     prefs.putInt("bright", lroundf(difuse.brightness * 100)); prefs.putInt("hue", difuse.hue); prefs.putInt("sat", difuse.saturation); prefs.putInt("warmth", difuse.warmth);
+    prefs.putInt("border", difuse.border);
     prefs.putBytes("tune", difuse.tune, sizeof difuse.tune);
     saveAt = 0;
   }
