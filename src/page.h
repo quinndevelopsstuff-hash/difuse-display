@@ -247,6 +247,7 @@ function play(now){requestAnimationFrame(play);if(offset===null||!q.length||now-
  const a=q[0],b=q[1]||a;if(at<a.ms)return;
  if(at>q[q.length-1].ms+60){if(q.length<3)lag=Math.min(1200,lag+15);return}   // ran dry: keep a bit more in hand
  const k=b.ms>a.ms?Math.min(1,(at-a.ms)/(b.ms-a.ms)):0;for(let i=0;i<768;i++)mix[i]=a.p[i]+(b.p[i]-a.p[i])*k;
+ if(flooding(last)&&last.flood==0xffffff){const s=white(warm),l=white(warm,LEDS);for(let i=0;i<768;i++)mix[i]*=s[i%3]/l[i%3]}
  if(tab=='now')draw(mix,$('c'));else if(open=='draw'){if(making==2)draw(mix,$('live'));if(making==3)draw(mix,$('lamp'))}else if(open=='panel')draw(mix,$('c2'),$('bare').checked);else if(open=='eyes')draw(mix,$('c4'));else if(open=='clock')draw(mix,$('c5'));else if(tab=='displays'&&last&&last.mode==2&&!last.timerShown&&!last.test)draw(mix,tiles[last.display].firstChild);
  if(shown%3==0)wash(mix);drawn=now;shown++}
 requestAnimationFrame(play);
@@ -337,7 +338,8 @@ $('message').oninput=()=>{typed=true;$('textSay').textContent='';if(last)showTex
 $('inks').onclick=e=>{const b=e.target.closest('button');if(!b)return;ink=+b.dataset.i;drawInks();if(last&&last.text&&last.display==WORDS&&!typed)sayText();else typed=true};
 // ---------- the floodlight ----------
 const LIGHT=27,BEAMS=[['White',255,255,255],...PAINTS.slice(1,9)].map(([n,...c])=>[n,c,c[0]<<16|c[1]<<8|c[2]]);let beam=0xffffff,warm=50,before=null,warmAt=0;
-const white=w=>{const W=[[1,1,1],[1,.66,.34],[1,.36,.07]],a=Math.min(1.999,w/50),i=a|0;return[0,1,2].map(k=>W[i][k]*(1-a+i)+W[i+1][k]*(a-i))};   // the same whites as displays.h
+const LEDS=[[.86,1,.68],[1,.7,.18],[1,.38,.02]],SCREEN=[[1,1,1],[1,.62,.27],[1,.36,.04]];   // the mix the LEDs need, and how it looks on a phone
+const white=(w,W=SCREEN)=>{const a=Math.min(1.999,w/50),i=a|0;return[0,1,2].map(k=>W[i][k]*(1-a+i)+W[i+1][k]*(a-i))};
 function beamPicture(){let c=beam==0xffffff?white(warm):[beam>>16,beam>>8&255,beam&255];const p=new Uint8Array(768),k=.7/.016/256*255/(c[0]+c[1]+c[2]);for(let i=0;i<768;i++)p[i]=c[i%3]*k;return p}
 $('beams').innerHTML=BEAMS.map(([n,c,v])=>`<button type="button" data-v="${v}" aria-label="${n}"><i style="background:rgb(${c.map(v=>Math.round(255*Math.pow(v/255,1/2.2)))})"></i></button>`).join('');
 const flooding=s=>s&&s.mode==2&&s.display==LIGHT&&!s.timerShown&&!s.test&&!(s.game>0);

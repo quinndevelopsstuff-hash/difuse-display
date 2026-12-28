@@ -1600,7 +1600,8 @@ class Difuse {
   // The floodlight's color, with the strongest part at full
   void floodColor(float* c) const {
     if (flood[0] == 255 && flood[1] == 255 && flood[2] == 255) {
-      static const float WHITE[3][3] = {{1, 1, 1}, {1, .66f, .34f}, {1, .36f, .07f}};  // cool, soft and candle
+      // Measured from raw photos of the real panel, whose green is weaker than its numbers say: equal parts look purple.
+      static const float WHITE[3][3] = {{.86f, 1, .68f}, {1, .70f, .18f}, {1, .38f, .02f}};  // cool 6500 K, soft 3000 K, candle 1900 K
       float at = clamp01(warmth / 100.0f) * 1.999f, mix = at - (int)at;
       for (int k = 0; k < 3; k++) c[k] = WHITE[(int)at][k] * (1 - mix) + WHITE[(int)at + 1][k] * mix;
       return;
