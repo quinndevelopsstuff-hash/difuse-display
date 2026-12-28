@@ -11,7 +11,7 @@ constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
 // ORB is no display of its own any more. The eyes turn into it when they go exploring. It stays here so the other numbers don't change.
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, ANT_FARM, CITY, SCUFFLE, FLOOD, LIGHTNING, CANDLE, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, ANT_FARM, CITY, SCUFFLE, FLOOD, LIGHTNING, CANDLE, ORBARIUM, DISPLAYS };
 // The Ambiance page's sliders, each 0 to 100. The page and the saved settings go by these numbers.
 enum Tune { STORM_OFTEN, STORM_FLASH, STORM_RAIN, STORM_FAR, CANDLE_FLICKER, CANDLE_SIZE, CANDLE_GLOW, CANDLE_COUNT, FIRE_SIZE, FIRE_SPEED, FIRE_SPARKS, FLY_COUNT, FLY_PACE, FLY_SYNC,
   STORM_SHOW,    // 100 is a storm to look at, 0 is only the light it throws through a window
@@ -31,7 +31,7 @@ struct Cycle {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, false, 15}, {LAVA, true, 30}, {RAIN, true, 30},
     {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30},
     {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30},
-    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}, {ANT_FARM, true, 60}, {CITY, true, 60}, {SCUFFLE, true, 60}, {FLOOD, false, 60}, {LIGHTNING, false, 60}, {CANDLE, true, 60}};
+    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}, {ANT_FARM, true, 60}, {CITY, true, 60}, {SCUFFLE, true, 60}, {FLOOD, false, 60}, {LIGHTNING, false, 60}, {CANDLE, true, 60}, {ORBARIUM, true, 120}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -150,6 +150,7 @@ inline float blob(float x, float y, float cx, float cy, float w) {
 
 #include "arcade.h"
 #include "worlds.h"
+#include "tank.h"
 
 // What Ask Difuse can say. page.h has the same list. The first group means yes, then no, then who knows.
 constexpr int YESES = 5, NOES = 5, ANSWERS = 13;
@@ -251,6 +252,7 @@ class Difuse {
   Ants ants;
   City city;
   Scuffle scuffle;
+  Tank orbs;
   float hourNow = -1;  // 0 to 24, or below 0 before the time is known
   // Where the sun is, or a guess from the clock until the location is worked out
   float sunNow() const { if (skyKnown) return sunAt; if (hourNow < 0) return 1.5f; float h = hourNow - 6.5f; if (h < 0) h += 24; return h < 12 ? h / 12 : h / 12; }
@@ -359,6 +361,7 @@ class Difuse {
       if (fade[ANT_FARM] > 0) ants.draw(rgb, fade[ANT_FARM] * clamp01(level.core), t);
       if (fade[CITY] > 0) { city.step(dt, hourNow < 0 ? 20 : hourNow); city.draw(rgb, fade[CITY] * clamp01(level.core), t, sunNow()); } else city.built = false;
       if (fade[SCUFFLE] > 0) { if (!scuffle.ready) { roll(); scuffle.dice = dice | 1; } scuffle.step(dt); scuffle.draw(rgb, fade[SCUFFLE] * clamp01(level.core), t); } else scuffle.ready = false;
+      if (fade[ORBARIUM] > 0) { if (!orbs.ready) { roll(); orbs.dice = dice | 1; } orbs.step(dt, night); orbs.draw(rgb, fade[ORBARIUM] * clamp01(level.core), t); }
       if (fade[SAND] > 0) drawSand(t, dt, fade[SAND] * clamp01(level.core));
     }
     float bursts = mode_ == ASLEEP ? 0 : fade[FIREWORKS] * clamp01(level.core);

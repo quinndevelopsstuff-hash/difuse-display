@@ -52,6 +52,10 @@ The ants dig one new spot every 10 minutes or so, all day and night, and the far
 
 A blue orb and an orange one that wander, chase, crash, sulk and make up. Orange starts most of the fights. Blue hits harder.
 
+## Orbarium
+
+One to three orbs that live on the panel. Each has energy, boredom and a need for company, a character you set, and feelings about the others that build up over time and survive a restart. Those decide what it does next: explore, play tag, dance, nap, or keep to itself. Tap the picture on its page to drop a crumb of light. Bold ones race for it, shy ones wait and watch.
+
 ## Clock
 
 Settings, Clock switches between rings and digital numbers, with the hour on top and the minutes below.

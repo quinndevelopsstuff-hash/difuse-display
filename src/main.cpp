@@ -29,7 +29,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.49";
+const char* VERSION_NAME = "0.50";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -521,6 +521,17 @@ void shareStatus(bool timeKnown) {
   for (int i = 0; i < TUNES; i++) j += (i ? "," : "") + String((int)difuse.tune[i]);
   j += "],\"fadeIn\":" + String(fadeAt ? std::max(1, (int)(fadeAt - seconds())) : 0);
   j += ",\"border\":" + String(difuse.border);
+  const Tank& orbs = difuse.orbs;
+  j += ",\"orbs\":{\"count\":" + String((int)orbs.set.count) + ",\"pace\":" + String((int)orbs.set.pace) + ",\"tail\":" + String((int)orbs.set.tail) + ",\"undo\":" + String(orbs.canUndo ? 1 : 0) + ",\"one\":[";
+  for (int n = 0; n < 3; n++) {  // color, size, bold, lively, social, what it's doing, and with whom
+    auto& o = orbs.set.one[n];
+    char text[60];
+    snprintf(text, sizeof text, "%s[%d,%d,%d,%d,%d,%d,%d]", n ? "," : "", o.rgb[0] << 16 | o.rgb[1] << 8 | o.rgb[2], o.size, o.bold, o.lively, o.social, orbs.ready ? orbs.orb[n].act : 0, orbs.ready ? orbs.orb[n].with : -1);
+    j += text;
+  }
+  j += "],\"bond\":[";
+  for (int k = 0; k < 3; k++) j += (k ? "," : "") + String((int)lroundf(orbs.ready ? orbs.bond[k] * 100 : orbs.set.bond[k]));
+  j += "]}";
   j += ",\"flood\":" + String(difuse.flood[0] << 16 | difuse.flood[1] << 8 | difuse.flood[2]) + ",\"warmth\":" + String(difuse.warmth);
   j += ",\"redTint\":" + String(difuse.redTint ? 1 : 0);
   j += ",\"nightNow\":" + String(difuse.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
@@ -687,6 +698,8 @@ void setup() {
   difuse.warmth = constrain(prefs.getInt("warmth", 50), 0, 100);
   difuse.border = constrain(prefs.getInt("border", 0), -1, 0xffffff);
   prefs.getBytes("tune", difuse.tune, sizeof difuse.tune);
+  TankSetup orbs;
+  if (prefs.getBytes("orbs", &orbs, sizeof orbs) == sizeof orbs && orbs.fine()) difuse.orbs.set = orbs;
   for (auto& v : difuse.tune) v = std::min<uint8_t>(v, 100);
   floodSaved = prefs.getInt("flood", 0xffffff);
   for (int k = 0; k < 3; k++) difuse.flood[k] = floodSaved >> (16 - 8 * k);
@@ -752,6 +765,10 @@ void loop() {
     }
     if (c.what == 'm' && c.value >= 0 && c.value / 1000 < TUNES) { difuse.tune[c.value / 1000] = std::min(100, c.value % 1000); saveAt = t + 2; }  // 5080 sets slider 5 to 80
     if (c.what == 'l') difuse.strike();
+    if (c.what == 'g') { difuse.orbs.change(c.value / 1000, c.value % 1000); saveAt = t + 2; }  // 21080 makes the second orb bolder
+    if (c.what == 'c') { difuse.orbs.paint(c.value >> 24, c.value & 0xffffff); saveAt = t + 2; }
+    if (c.what == 'n' && difuse.display() == ORBARIUM && c.value >= 0 && c.value < PIXELS) difuse.orbs.feed(c.value % N, c.value / N);
+    if (c.what == 'j') { if (c.value) difuse.orbs.surprise(); else difuse.orbs.undo(); saveAt = t + 2; }
     if (c.what == 'z') fadeAt = c.value > 0 ? t + std::min(c.value, 240) * 60 : 0;
     if (c.what == 'e') { difuse.border = constrain(c.value, -1, 0xffffff); saveAt = t + 2; }
     if (c.what == 'w') { difuse.warmth = constrain(c.value, 0, 100); saveAt = t + 2; }
@@ -827,10 +844,14 @@ void loop() {
   else if (!onlineAt) onlineAt = t;
   if (pageOpened && !met) { met = true; prefs.putInt("met", 1); }
   difuse.greeting = (!met && onlineAt && t < 600) || t < addressUntil;
-  if (saveAt && (t > saveAt || restarting)) {
+  static double friendsAt = 0;  // friendships change all the time, so they're only saved now and then
+  if (t > friendsAt || restarting) { friendsAt = t + 1800; if (difuse.orbs.keep(10)) saveAt = t; }
+  if (saveAt && (t >= saveAt || restarting)) {
     prefs.putInt("bright", lroundf(difuse.brightness * 100)); prefs.putInt("hue", difuse.hue); prefs.putInt("sat", difuse.saturation); prefs.putInt("warmth", difuse.warmth);
     prefs.putInt("border", difuse.border);
     prefs.putBytes("tune", difuse.tune, sizeof difuse.tune);
+    difuse.orbs.keep(1);
+    prefs.putBytes("orbs", &difuse.orbs.set, sizeof difuse.orbs.set);
     saveAt = 0;
   }
 
