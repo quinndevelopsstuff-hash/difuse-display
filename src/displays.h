@@ -266,7 +266,7 @@ class Difuse {
     setGame(which, t);
     bestBefore = bestNow();
   }
-  void playArcade(int move) { if (game == STACKER) stacker.tap(); else if (game == BLOCKS) blocks.move(move); else if (game == CUPS) cups.pick(move); else if (game == BOSS) boss.steer(move / 10.0f); }
+  void playArcade(int move, float late = 0) { if (game == STACKER) stacker.tap(late); else if (game == BLOCKS) blocks.move(move); else if (game == CUPS) cups.pick(move); else if (game == BOSS) boss.steer(move / 10.0f); }
   void ask(int i, double t) { answered = i < 0 || i >= ANSWERS ? ANSWERS - 1 : i; answer.set(ANSWER[answered]); answerFits = fitBig(answer, bigAnswer); react(ASK, t); }
   void endGame() { game = NO_GAME; act = NO_ACT; }
 

@@ -246,7 +246,7 @@ async function get(u,o={}){const a=new AbortController(),t=setTimeout(()=>a.abor
 // Frames arrive in batches, each stamped with the board's clock. They play a moment late, so WiFi delays don't show.
 const SIZE=772;let q=[],lost=0,shown=0,fps=0,sliding=-9999,offset=null,lag=400,drawn=0,gone=false;const mix=new Float32Array(768);
 setInterval(()=>{fps=shown;shown=0},1000);
-(async()=>{let after=0,empty=0;for(;;){if(document.hidden){q=[];offset=null;await wait(300);continue}
+(async()=>{await wait(0);let after=0,empty=0;for(;;){if(document.hidden||liveOn()){q=[];offset=null;await wait(300);continue}
  try{const b=await get('/frames?after='+after),v=new DataView(b.buffer),now=performance.now();lost=0;if(gone){gone=false;toast('')}
   if(b.length>=SIZE){empty=0;const newest=v.getUint32(b.length-SIZE,true);
    for(let o=0;o+SIZE<=b.length;o+=SIZE)q.push({ms:v.getUint32(o,true),p:b.subarray(o+4,o+SIZE)});
@@ -569,18 +569,26 @@ function drawLive(){const k=LIVE[open];if(!k)return;const on=liveOn();$(open+'Sa
  if(open=='stack')$('drop').textContent=on?'Drop':live?'Play again':'Start';else $(open+'Go').textContent=on?'Stop':live?'Play again':'Start';
  for(const b of $('cupPads').children)b.disabled=!(open=='cups'&&on&&live.part)}
 const best_={};
-async function startLive(){const mine=open,k=LIVE[mine];live={round:0,got:0,best:best_[mine]||0,part:mine=='boss'?33:0};drawLive();const run=live;
+async function startLive(){const mine=open,k=LIVE[mine];live={round:0,got:0,best:best_[mine]||0,part:mine=='boss'?33:0};warmLane();drawLive();const run=live;
  try{await get('/do?c=G&v='+k.n,{method:'POST'})}catch(e){live=null;drawLive();return toast("That didn't reach Difuse. Try again.")}
  await wait(250);while(live&&open==mine&&(live===run||live.of===run)){if(!document.hidden)try{const g=JSON.parse(await get('/game'));if(!live||open!=mine||live!==run&&live.of!==run)return;if(g.state!=k.state){live=live.got?live:null;drawLive();return}if(g.got&&!live.got)overSince=performance.now();live={...g,of:run};drawLive();if(g.got)return}catch(e){}await wait(250)}}
 function stopLive(){if(live)send('G',0);live=null;clearInterval(repeat)}
-const press=m=>{tapsWaiting++;get('/do?c=X&v='+m,{method:'POST'}).catch(()=>{}).finally(()=>tapsWaiting--)};
+// Taps take their own fast lane (express.h), and say when they were made by Difuse's own clock. If the lane is closed they go the usual way.
+const LANE='http://'+location.hostname+':'+(location.port?+location.port+1:81)+'/x';let laneOpen=false,clockGap=0,bestTrip=1e9;
+async function lane(q=''){const a=new AbortController(),t=setTimeout(()=>a.abort(),2500),from=performance.now();try{const r=await fetch(LANE+q,{method:'POST',signal:a.signal}),ms=+await r.text(),trip=performance.now()-from;
+  bestTrip+=5;if(trip<=bestTrip){bestTrip=trip;clockGap=ms-(from+trip/2)}laneOpen=true;return true}catch(e){laneOpen=false;return false}finally{clearTimeout(t)}}
+async function warmLane(){bestTrip=1e9;for(let i=0;i<4&&await lane();i++)await wait(60)}
+const slowTap=m=>get('/do?c=X&v='+m,{method:'POST'});
+async function tapOut(m,at=performance.now()){if(!laneOpen)return slowTap(m);const from=performance.now();if(!await lane('?v='+m+'&t='+Math.max(1,Math.round(at+clockGap)))&&performance.now()-from<300)return slowTap(m)}   // refused right away, so it never arrived
+const press=(m,at)=>{tapsWaiting++;tapOut(m,at).catch(()=>{}).finally(()=>tapsWaiting--)};
+setInterval(()=>{if(liveOn()&&!document.hidden)lane()},4000);   // keeps it open and the clocks together
 const fresh=()=>performance.now()-overSince>900;   // so a late tap doesn't start a new game
-function dropIt(){if(liveOn())press(0);else if(fresh())startLive()}
-$('drop').onpointerdown=e=>{e.preventDefault();dropIt()};$('drop').onclick=e=>{if(!e.detail)dropIt()};
+function dropIt(e){if(liveOn())press(0,e&&performance.now()-e.timeStamp<500&&e.timeStamp>0?e.timeStamp:undefined);else if(fresh())startLive()}
+$('drop').onpointerdown=e=>{e.preventDefault();dropIt(e)};$('drop').onclick=e=>{if(!e.detail)dropIt()};
 $('cupPads').onclick=e=>{const m=e.target.dataset.m;if(m&&liveOn()&&live.part){press(m);live.part=0;drawLive()}};
 // One finger moves the ship. Only the newest spot is sent, so it never falls behind.
 let aim=null,aiming=false,shipAt=7.5;function steer(v){shipAt=Math.max(.8,Math.min(14.2,v));$('steer').style.setProperty('--x',(shipAt-.8)/13.4);$('steer').setAttribute('aria-valuenow',Math.round(shipAt));aim=shipAt;sendAim()}
-async function sendAim(){if(aiming||aim===null||open!='boss'||!liveOn())return;aiming=true;const v=Math.round(aim*10);aim=null;await Promise.race([get('/do?c=X&v='+v,{method:'POST'}).catch(()=>{}),wait(400)]);aiming=false;sendAim()}
+async function sendAim(){if(aiming||aim===null||open!='boss'||!liveOn())return;aiming=true;const v=Math.round(aim*10);aim=null;await Promise.race([tapOut(v).catch(()=>{}),wait(400)]);aiming=false;sendAim()}
 const steerTo=e=>{const r=$('steer').getBoundingClientRect();steer((e.clientX-r.left-36)/(r.width-72)*13.4+.8)};
 $('steer').onpointerdown=e=>{e.preventDefault();try{$('steer').setPointerCapture(e.pointerId)}catch(x){}steerTo(e)};$('steer').onpointermove=e=>{if(e.buttons||e.pointerType=='touch')steerTo(e)};
 addEventListener('keydown',e=>{if(open=='boss'&&liveOn()&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();steer(shipAt+(e.key=='ArrowLeft'?-1:1))}});
@@ -712,6 +720,6 @@ async function status(){try{const s=await get('/status');if(s.mode===undefined)r
  if(held()&&last)s.display=last.display,s.cycling=last.cycling,s.hue=last.hue,s.sat=last.sat,s.mode=last.mode==2&&s.mode!=0?2:s.mode;
  if(s.photos!==photos.length&&!held()&&!photosBusy)loadPhotos();
  show(s);details(s)}catch(e){}}
-setInterval(()=>document.hidden||status(),1000);status();document.addEventListener('visibilitychange',()=>document.hidden||status());
+setInterval(()=>document.hidden||liveOn()||status(),1000);status();document.addEventListener('visibilitychange',()=>document.hidden||status());
 go('now');loadArt();loadPhotos();
 </script></body></html>)PAGE";

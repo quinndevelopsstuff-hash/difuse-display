@@ -29,7 +29,7 @@ typedef std::mutex*SemaphoreHandle_t;inline SemaphoreHandle_t xSemaphoreCreateMu
 inline void xSemaphoreTake(SemaphoreHandle_t m,int){m->lock();}inline void xSemaphoreGive(SemaphoreHandle_t m){m->unlock();}
 struct Q{std::mutex m;std::queue<std::string>q;size_t n;};typedef Q*QueueHandle_t;
 inline Q*xQueueCreate(int,size_t n){auto q=new Q;q->n=n;return q;}
-inline int xQueueSend(Q*q,const void*p,int){std::lock_guard<std::mutex>l(q->m);q->q.push(std::string((const char*)p,q->n));return 1;}
+inline int xQueueSend(Q*q,const void*p,int){std::lock_guard<std::mutex>l(q->m);q->q.push(std::string((const char*)p,q->n));if(getenv("TAPLOG")&&*(const char*)p=='X'){if(FILE*f=fopen("/tmp/taplog","a")){timespec w;clock_gettime(CLOCK_REALTIME,&w);fprintf(f,"%.1f\n",w.tv_sec*1e3+w.tv_nsec/1e6);fclose(f);}}return 1;}
 inline int xQueueReceive(Q*q,void*p,int){std::lock_guard<std::mutex>l(q->m);if(q->q.empty())return 0;memcpy(p,q->q.front().data(),q->n);q->q.pop();return 1;}
 
 // SIM_TIME=seconds since 1970 starts the simulator's clock somewhere else

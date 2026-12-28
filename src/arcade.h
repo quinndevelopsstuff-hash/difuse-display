@@ -21,20 +21,23 @@ struct Stacker {
   struct Row { float x, w; } rows[KEEP];
   int height = 0, streak = 0;
   bool over = false;
-  float x = 0, w = START, way = 1, camera = 0, flash = 0, idle = 0;
+  float x = 0, w = START, way = 1, camera = 0, flash = 0, idle = 0, sliding = 0;
   struct { float x, w, y, fall; int level; } chip = {0, 0, 0, 0, 0};
 
   void start() {
-    height = streak = 0; over = false; w = START; camera = flash = idle = 0; chip.w = 0;
+    height = streak = 0; over = false; w = START; camera = flash = idle = sliding = 0; chip.w = 0;
     rows[0] = {(N - START) / 2, START};
     way = 1; x = -w / 2;
   }
   float speed() const { return fminf(23, 8 + 0.5f * height); }  // lights a second
-  void tap() {
+  // late: how long ago the finger went down, since a tap needs time to get here. The block drops where it was back then.
+  void tap(float late = 0) {
     if (over) return;
     idle = 0;
     const Row& under = rows[height % KEEP];
-    float at = x - way * speed() * 0.05f;  // where it was when the finger decided
+    float at = x - way * speed() * fminf(sliding, fmaxf(0, fminf(0.4f, late)) + 0.05f);  // and a little for the finger itself
+    if (at < -w / 2) at = -w - at;                    // it had just turned around
+    if (at > N - w / 2) at = 2 * N - w - at;
     if (fabsf(at - under.x) < 0.6f) {      // close enough to count as perfect
       at = under.x; flash = 1;
       if (++streak % 3 == 0 && w < START) { w = fminf(START, w + 1); at = fmaxf(0, fminf(N - w, at - 0.5f)); }  // three in a row earns some width back
@@ -47,7 +50,7 @@ struct Stacker {
     }
     height++;
     rows[height % KEEP] = {at, w};
-    way = -way;
+    way = -way; sliding = 0;
     x = way > 0 ? -w / 2 : N - w / 2;
   }
   void step(float dt) {
@@ -55,7 +58,7 @@ struct Stacker {
     flash = fmaxf(0, flash - dt * 3);
     chip.fall += dt * 45; chip.y += chip.fall * dt;
     if (over) return;
-    x += way * speed() * dt;
+    x += way * speed() * dt; sliding += dt;
     if (x < -w / 2) { x = -w / 2; way = 1; }
     if (x > N - w / 2) { x = N - w / 2; way = -1; }
     if ((idle += dt) > 45) over = true;

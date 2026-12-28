@@ -17,6 +17,7 @@
 #include <time.h>
 
 #include "displays.h"
+#include "express.h"
 #include "touch.h"
 #include "files.h"
 #include "glow.h"
@@ -28,7 +29,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.45";
+const char* VERSION_NAME = "0.46";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -83,7 +84,7 @@ String sharedStatus = "{}";
 double seconds() { return esp_timer_get_time() / 1e6; }
 
 // ---------- commands from the page ----------
-struct Command { char what; int value; };
+struct Command { char what; int value; uint32_t when = 0; };  // when: for a tap, the moment it was made
 QueueHandle_t commands;
 
 // ---------- WiFi and updates ----------
@@ -441,6 +442,12 @@ esp_err_t sendGame(httpd_req_t* r) {
   httpd_resp_set_hdr(r, "Cache-Control", "no-store");
   return httpd_resp_send(r, text, HTTPD_RESP_USE_STRLEN);
 }
+Express express;
+void expressTask(void*) {
+  express.clock = [] { return (uint32_t)(seconds() * 1000); };
+  express.onTap = [](int value, uint32_t ms) { Command c = {'X', value, ms}; xQueueSend(commands, &c, 0); };
+  for (;;) { express.step(250); if (express.door < 0) delay(500); }
+}
 void startServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.stack_size = 8192;
@@ -697,6 +704,7 @@ void setup() {
   loadAnts();
   difuse.setPeeks(peek);
   difuse.wake(seconds());
+  xTaskCreatePinnedToCore(expressTask, "express", 5120, nullptr, 6, nullptr, 0);  // ahead of the web server
   xTaskCreatePinnedToCore(networkTask, "network", 10240, nullptr, 1, nullptr, 0);
 }
 
@@ -720,7 +728,7 @@ void loop() {
       else if (c.value) difuse.startGame(t);
       else difuse.endGame();
     }
-    if (c.what == 'X') difuse.playArcade(c.value);
+    if (c.what == 'X') difuse.playArcade(c.value, c.when ? (int32_t)((uint32_t)(seconds() * 1000) - c.when) / 1000.0f : 0);
     if (c.what == 'Q' && difuse.mode() == RUNNING) difuse.ask(c.value, t);
     if (c.what == 'H') difuse.press(c.value, t);
     if (c.what == 'A') addressUntil = c.value ? t + 25 : 0;  // twice around
