@@ -22,11 +22,11 @@ No LED panel yet? Open `difuse.local/glow` on a phone, tap Start and put the pho
 
 ## Photos
 
-In the Draw tab, tap Photos to add up to six. Your phone shrinks each one to 16x16 and sends only that, so the photo itself never leaves the phone.
+In Displays, tap Draw, then Photos to add up to six. Your phone shrinks each one to 16x16 and sends only that, so the photo itself never leaves the phone.
 
 ## Text
 
-In the Draw tab, tap Text to show a message of up to 60 letters, numbers and punctuation marks. A short one, like 44 or Hi, stands still and grows to nearly fill the panel. A longer one scrolls.
+In Displays, tap Draw, then Text to show a message of up to 60 letters, numbers and punctuation marks. A short one, like 44 or Hi, stands still and grows to nearly fill the panel. A longer one scrolls.
 
 ## Eyes
 
