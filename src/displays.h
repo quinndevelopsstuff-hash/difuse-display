@@ -10,7 +10,7 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, ANT_FARM, CITY, SCUFFLE, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, ANT_FARM, CITY, SCUFFLE, FLOOD, DISPLAYS };
 constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
 enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE, STACKER, BLOCKS };
 enum EyeKind { ROBOT, ROUND, CAT, CYCLOPS, ANGRY, DROWSY, EYE_KINDS };
@@ -23,7 +23,7 @@ struct Cycle {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
     {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30},
     {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30},
-    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}, {ANT_FARM, true, 60}, {CITY, true, 60}, {SCUFFLE, true, 60}};
+    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}, {ANT_FARM, true, 60}, {CITY, true, 60}, {SCUFFLE, true, 60}, {FLOOD, false, 60}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -154,6 +154,9 @@ class Difuse {
   bool night = false;
   float nightBrightness = 0.2f;
   int secondNow = 0;     // 0 to 59, for the digital clock's edge
+  // The floodlight: one color, as bright as the power limit allows, day or night
+  uint8_t flood[3] = {255, 255, 255};
+  int warmth = 50;       // for white: 0 is cool, 100 is like a candle
   bool redTint = false;  // at night, whatever still makes sense in one color turns red
   // How hard the Raspberry Pi is working: load 0 to 1, temperature in Celsius
   bool piKnown = false;
@@ -333,7 +336,7 @@ class Difuse {
     gameFade = clamp01(gameFade + (game != NO_GAME ? dt : -dt) / 0.5f);
     if (gameFade > 0) { cover(gameFade); bursts *= 1 - gameFade; drawGame(t, gameFade); }
     // Now and then the eyes pop up over something else. Not over words, the timer or a game, and never at night.
-    bool room = peeks && mode_ == RUNNING && current != EYES && current != TEXT && !timing && !night && !party && !greeting && game == NO_GAME && act == NO_ACT;
+    bool room = peeks && mode_ == RUNNING && current != EYES && current != TEXT && current != FLOOD && !timing && !night && !party && !greeting && game == NO_GAME && act == NO_ACT;
     if (room && (peekIn -= dt) <= 0) { react(PEEK, t); peekIn = nextPeek(); }
     if (act != NO_ACT && t - actAt > (act == CHEER ? 2.8 : act == DROOP ? 3.2 : act == PEEK ? 3.7 : act == ASK ? ASK_THINK + ASK_NOD + (answerFits ? 3.5 : (answer.columns + N) / ASK_PACE) : act == ZZZ ? 6 : 4.5)) act = NO_ACT;
     if (mode_ != RUNNING) act = NO_ACT;
@@ -344,7 +347,9 @@ class Difuse {
     partyFade = clamp01(partyFade + (party ? dt : -dt) / 1.5f);
     if (partyFade > 0) { cover(partyFade); bursts = fmaxf(bursts, partyFade); }
     if (bursts > 0) drawFireworks(dt, bursts);
-    finish();
+    // Anything on top of the floodlight covers it, like the fireworks above
+    float beam = mode_ == ASLEEP ? 0 : fade[FLOOD] * clamp01(level.core) * (1 - greetFade) * (1 - gameFade) * (1 - partyFade) * (actFade > 0 && acting != PEEK ? 1 - actFade : 1);
+    finish(beam);
   }
 
  private:
@@ -1592,15 +1597,46 @@ class Difuse {
     paintEyes(l, f * 0.55f, 0.6f);
   }
 
-  // Brightness, then the power limit, then whole numbers for the LEDs
-  void finish() {
+  // The floodlight's color, with the strongest part at full
+  void floodColor(float* c) const {
+    if (flood[0] == 255 && flood[1] == 255 && flood[2] == 255) {
+      static const float WHITE[3][3] = {{1, 1, 1}, {1, .66f, .34f}, {1, .36f, .07f}};  // cool, soft and candle
+      float at = clamp01(warmth / 100.0f) * 1.999f, mix = at - (int)at;
+      for (int k = 0; k < 3; k++) c[k] = WHITE[(int)at][k] * (1 - mix) + WHITE[(int)at + 1][k] * mix;
+      return;
+    }
+    float top = fmaxf(1, fmaxf(flood[0], fmaxf(flood[1], flood[2])));
+    for (int k = 0; k < 3; k++) c[k] = flood[k] / top;
+  }
+
+  // Brightness, then the power limit, then whole numbers for the LEDs. The floodlight skips the first, but never the second.
+  void finish(float beam) {
     float now = brightness + (fminf(brightness, nightBrightness) - brightness) * nightMix;
     now += (fmaxf(brightness, 0.8f) - now) * partyFade;  // New Year's is never dim
     float scale = now * now, sum = 0;
     for (auto& p : rgb) for (float& v : p) { v = clamp01(v) * scale; sum += v; }
+    if (beam > 0) {
+      float c[3];
+      floodColor(c);
+      sum = 0;
+      for (auto& p : rgb) for (int k = 0; k < 3; k++) { p[k] = fminf(1, p[k] + c[k] * beam * beam); sum += p[k]; }
+    }
     amps = sum * AMP_PER_CHANNEL;
     float cut = amps > LED_AMP_LIMIT ? LED_AMP_LIMIT / amps : 1;
     amps *= cut;
+    if (beam > 0) {
+      // With every LED on, the limit leaves only about 14 of 255 levels for white. Passing what rounding drops
+      // on to the next LED keeps the color true and uses all the power there is.
+      float left[3] = {};
+      cut *= 0.998f;  // so the panel's own check never has to trim it again
+      for (int y = 0; y < N; y++) for (int n = 0; n < N; n++) for (int c = 0; c < 3; c++) {
+        int i = y * N + (y % 2 ? N - 1 - n : n);
+        float v = rgb[i][c] * cut * 255 + left[c];
+        out[i * 3 + c] = (uint8_t)fminf(255, v);
+        left[c] = v - out[i * 3 + c];
+      }
+      return;
+    }
     for (int i = 0; i < PIXELS; i++) for (int c = 0; c < 3; c++) out[i * 3 + c] = (uint8_t)(rgb[i][c] * cut * 255 + (cut < 1 ? 0 : 0.5f));
   }
 };

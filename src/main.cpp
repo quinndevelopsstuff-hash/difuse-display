@@ -28,7 +28,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.36";
+const char* VERSION_NAME = "0.37";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -43,6 +43,7 @@ double testUntil = 0;           // the panel test runs until then
 Preferences prefs;
 // Night mode, in minutes after midnight
 bool nightMode = false;
+int floodSaved = 0xffffff;  // the floodlight's color
 int nightFrom = 22 * 60, nightTo = 7 * 60;
 // Where Difuse is, for sunrise and sunset. A rough guess until the page sets it.
 std::atomic<float> latitude{40}, longitude{-90};
@@ -301,7 +302,7 @@ esp_err_t sendStatus(httpd_req_t* r) {
   return httpd_resp_send(r, copy.c_str(), copy.length());
 }
 esp_err_t takeCommand(httpd_req_t* r) {  // POST /do?c=d&v=1
-  char query[40], c[4], v[8];
+  char query[40], c[4], v[12];
   if (httpd_req_get_url_query_str(r, query, sizeof query) != ESP_OK || httpd_query_key_value(query, "c", c, sizeof c) != ESP_OK)
     return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Missing command");
   Command cmd = {c[0], httpd_query_key_value(query, "v", v, sizeof v) == ESP_OK ? atoi(v) : 0};
@@ -497,6 +498,7 @@ void shareStatus(bool timeKnown) {
   j += ",\"drops\":" + String(wifiDrops.load()) + ",\"why\":" + String((int)esp_reset_reason());
   j += ",\"photos\":" + String(difuse.photoCount) + ",\"address\":" + String(difuse.greeting ? 1 : 0);
   j += ",\"night\":" + String(nightMode ? 1 : 0) + ",\"updating\":" + String(updating() ? updateDone / 10 : -1);
+  j += ",\"flood\":" + String(difuse.flood[0] << 16 | difuse.flood[1] << 8 | difuse.flood[2]) + ",\"warmth\":" + String(difuse.warmth);
   j += ",\"redTint\":" + String(difuse.redTint ? 1 : 0);
   j += ",\"nightNow\":" + String(difuse.night ? 1 : 0) + ",\"nightFrom\":" + String(nightFrom) + ",\"nightTo\":" + String(nightTo);
   j += ",\"nightBright\":" + String((int)lroundf(difuse.nightBrightness * 100));
@@ -654,6 +656,9 @@ void setup() {
   touchFeel = constrain(prefs.getInt("touch", 0), 0, 4);
   difuse.digital = prefs.getInt("digital", 0);
   difuse.redTint = prefs.getInt("redTint", 0);
+  difuse.warmth = constrain(prefs.getInt("warmth", 50), 0, 100);
+  floodSaved = prefs.getInt("flood", 0xffffff);
+  for (int k = 0; k < 3; k++) difuse.flood[k] = floodSaved >> (16 - 8 * k);
   int peek = constrain(prefs.getInt("peek", 2), 0, 3);
 
   WiFi.onEvent(onWifi);
@@ -682,7 +687,7 @@ void loop() {
 
   Command c;
   while (xQueueReceive(commands, &c, 0) == pdTRUE) {
-    bool other = c.what == 'd' || c.what == 'I' || c.what == 'a' || c.what == 'p' || (c.what == 'o' && !c.value) || (c.what == 'S' && c.value);
+    bool other = c.what == 'd' || c.what == 'f' || c.what == 'I' || c.what == 'a' || c.what == 'p' || (c.what == 'o' && !c.value) || (c.what == 'S' && c.value);
     if (other && (difuse.party || difuse.game != NO_GAME)) {  // choosing something else ends the fireworks or the game
       if (difuse.party) partyOver = true;
       difuse.party = false;
@@ -707,6 +712,13 @@ void loop() {
     if (c.what == 'D') { difuse.digital = c.value; prefs.putInt("digital", difuse.digital); }
     if (c.what == 'Y') { touchFeel = constrain(c.value, 0, 4); prefs.putInt("touch", touchFeel); }
     if (c.what == 'd' && c.value >= 0 && c.value < DISPLAYS) { difuse.cycling = false; difuse.wake(t); difuse.pick((Display)c.value, t); }
+    if (c.what == 'f') {  // the floodlight, in a color like 16711680 for red
+      int v = constrain(c.value, 1, 0xffffff);
+      for (int k = 0; k < 3; k++) difuse.flood[k] = v >> (16 - 8 * k);
+      if (v != floodSaved) prefs.putInt("flood", floodSaved = v);
+      difuse.cycling = false; difuse.wake(t); difuse.pick(FLOOD, t);
+    }
+    if (c.what == 'w') { difuse.warmth = constrain(c.value, 0, 100); saveAt = t + 2; }
     if (c.what == 'a') { difuse.cycling = true; difuse.wake(t); difuse.pick(difuse.display(), t); }
     if (c.what == 'p') difuse.toggle(t);
     if (c.what == 'b') { difuse.brightness = constrain(c.value, 5, 100) / 100.0f; saveAt = t + 2; }
@@ -780,7 +792,7 @@ void loop() {
   if (pageOpened && !met) { met = true; prefs.putInt("met", 1); }
   difuse.greeting = (!met && onlineAt && t < 600) || t < addressUntil;
   if (saveAt && t > saveAt) {
-    prefs.putInt("bright", lroundf(difuse.brightness * 100)); prefs.putInt("hue", difuse.hue); prefs.putInt("sat", difuse.saturation);
+    prefs.putInt("bright", lroundf(difuse.brightness * 100)); prefs.putInt("hue", difuse.hue); prefs.putInt("sat", difuse.saturation); prefs.putInt("warmth", difuse.warmth);
     saveAt = 0;
   }
 
