@@ -35,3 +35,38 @@ inline int xQueueReceive(Q*q,void*p,int){std::lock_guard<std::mutex>l(q->m);if(q
 #include <sys/time.h>
 inline int simNow(timeval*v,void*){gettimeofday(v,nullptr);static long off=getenv("SIM_TIME")?atol(getenv("SIM_TIME"))-v->tv_sec:0;v->tv_sec+=off;return 0;}
 #define gettimeofday simNow
+
+// Words the real board already uses, so a clash shows up here first
+#define ANALOG            0xC0
+#define CHANGE    0x03
+#define DEFAULT  1
+#define DEG_TO_RAD 0.017453292519943295769236907684886
+#define DISABLED  0x00
+#define DISPLAY 0x1
+#define EULER      2.718281828459045235360287471352
+#define EXTERNAL 0
+#define FALLING   0x02
+#define HALF_PI    1.5707963267948966192313216916398
+#define HIGH 0x1
+#define INPUT 0x01
+#define INPUT_PULLDOWN    0x09
+#define INPUT_PULLUP      0x05
+#define LOW  0x0
+#define LSBFIRST 0
+#define MSBFIRST 1
+#define NOT_AN_INTERRUPT -1
+#define NOT_A_PIN        -1
+#define NOT_A_PORT       -1
+#define NOT_ON_TIMER     0
+#define ONHIGH    0x05
+#define ONHIGH_WE 0x0D
+#define ONLOW     0x04
+#define ONLOW_WE  0x0C
+#define OUTPUT            0x03
+#define PI         3.1415926535897932384626433832795
+#define PULLDOWN          0x08
+#define PULLUP            0x04
+#define RAD_TO_DEG 57.295779513082320876798154814105
+#define RISING    0x01
+#define SERIAL  0x0
+#define TWO_PI     6.283185307179586476925286766559

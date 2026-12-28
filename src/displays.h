@@ -1166,10 +1166,10 @@ class Difuse {
       bool giant = n < 2;
       if (k.way > 0 ? k.x > N + (giant ? 8 : 5) : k.x < -(giant ? 8 : 5)) newFish(n, false);
       if (n == 2) for (int w = 0; w < 4; w++) for (int y = 7; y < N; y++) {  // weeds stand between the big ones and the rest
-        static const float AT[4] = {1.2f, 3.4f, 12.2f, 14.6f}, HIGH[4] = {7, 4.5f, 5.5f, 8};
+        static const float AT[4] = {1.2f, 3.4f, 12.2f, 14.6f}, REACH[4] = {7, 4.5f, 5.5f, 8};
         float up = 15.5f - y, at = AT[w] + 0.13f * up * wave(t, 0.8, w * 1.7 - up * 0.35);
         for (int x = 0; x < N; x++) {
-          float c = clamp01(1.1f - fabsf(x - at)) * clamp01(HIGH[w] - up);
+          float c = clamp01(1.1f - fabsf(x - at)) * clamp01(REACH[w] - up);
           if (c > 0) over(y * N + x, 0.004f, 0.05f + 0.009f * up, 0.025f, c * 0.8f);
         }
       }
