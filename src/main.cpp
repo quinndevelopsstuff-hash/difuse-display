@@ -28,7 +28,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.30";
+const char* VERSION_NAME = "0.31";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
@@ -650,7 +650,7 @@ void setup() {
   met = prefs.getInt("met", 0);
   difuse.eyeKind = (EyeKind)constrain(prefs.getInt("eyeKind", ROBOT), 0, EYE_KINDS - 1);
   difuse.focusEyes = prefs.getInt("focusEyes", 1);
-  touchFeel = constrain(prefs.getInt("touch", 0), 0, 3);
+  touchFeel = constrain(prefs.getInt("touch", 0), 0, 4);
   int peek = constrain(prefs.getInt("peek", 2), 0, 3);
 
   WiFi.onEvent(onWifi);
@@ -702,7 +702,7 @@ void loop() {
     if (c.what == 'B') { difuse.focusEyes = c.value; prefs.putInt("focusEyes", difuse.focusEyes); }
     if (c.what == 'J') { int v = constrain(c.value, 0, 3); difuse.setPeeks(v); prefs.putInt("peek", v); }
     if (c.what == 'K') difuse.stillPlaying(t);
-    if (c.what == 'Y') { touchFeel = constrain(c.value, 0, 3); prefs.putInt("touch", touchFeel); }
+    if (c.what == 'Y') { touchFeel = constrain(c.value, 0, 4); prefs.putInt("touch", touchFeel); }
     if (c.what == 'd' && c.value >= 0 && c.value < DISPLAYS) { difuse.cycling = false; difuse.wake(t); difuse.pick((Display)c.value, t); }
     if (c.what == 'a') { difuse.cycling = true; difuse.wake(t); difuse.pick(difuse.display(), t); }
     if (c.what == 'p') difuse.toggle(t);

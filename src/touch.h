@@ -6,7 +6,7 @@
 class TouchSpot {
  public:
   enum Event { NOTHING, TAP, DOUBLE_TAP, HOLD };
-  int feel = 2;          // 1 needs a firm touch, 3 a light one
+  int feel = 2;          // 1 needs a firm touch, 4 only the lightest
   bool pressed = false;
   bool justPressed = false;
   float strength = 0;    // how far up the reading is, where 1 is enough to count
@@ -24,8 +24,8 @@ class TouchSpot {
       noise += (fabsf(v - base) - noise) * fminf(1, dt * 4);
       return NOTHING;
     }
-    static const float NEED[4] = {0, 0.035f, 0.018f, 0.009f};
-    float need = fmaxf(base * NEED[feel < 1 ? 1 : feel > 3 ? 3 : feel], noise * 6), up = v - base;
+    static const float NEED[5] = {0, 0.035f, 0.018f, 0.009f, 0.0035f};
+    float need = fmaxf(base * NEED[feel < 1 ? 1 : feel > 4 ? 4 : feel], noise * 6), up = v - base;
     strength = up / need;
     over = up > need * (pressed ? 0.55f : 1) ? over + 1 : 0;
     under = over ? 0 : under + 1;
