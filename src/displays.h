@@ -10,7 +10,7 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, ANT_FARM, CITY, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, ANT_FARM, CITY, SCUFFLE, DISPLAYS };
 constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
 enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE, STACKER, BLOCKS };
 enum EyeKind { ROBOT, ROUND, CAT, CYCLOPS, ANGRY, DROWSY, EYE_KINDS };
@@ -23,7 +23,7 @@ struct Cycle {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
     {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30},
     {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30},
-    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}, {ANT_FARM, true, 60}, {CITY, true, 60}};
+    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}, {ANT_FARM, true, 60}, {CITY, true, 60}, {SCUFFLE, true, 60}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -219,6 +219,7 @@ class Difuse {
   Blocks blocks;
   Ants ants;
   City city;
+  Scuffle scuffle;
   float hourNow = -1;  // 0 to 24, or below 0 before the time is known
   // Where the sun is, or a guess from the clock until the location is worked out
   float sunNow() const { if (skyKnown) return sunAt; if (hourNow < 0) return 1.5f; float h = hourNow - 6.5f; if (h < 0) h += 24; return h < 12 ? h / 12 : h / 12; }
@@ -307,6 +308,7 @@ class Difuse {
       ants.step(dt);  // they never stop
       if (fade[ANT_FARM] > 0) ants.draw(rgb, fade[ANT_FARM] * clamp01(level.core), t);
       if (fade[CITY] > 0) { city.step(dt, hourNow < 0 ? 20 : hourNow); city.draw(rgb, fade[CITY] * clamp01(level.core), t, sunNow()); } else city.built = false;
+      if (fade[SCUFFLE] > 0) { if (!scuffle.ready) { roll(); scuffle.dice = dice | 1; } scuffle.step(dt); scuffle.draw(rgb, fade[SCUFFLE] * clamp01(level.core), t); } else scuffle.ready = false;
       if (fade[SAND] > 0) drawSand(t, dt, fade[SAND] * clamp01(level.core));
       if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));
     }

@@ -249,3 +249,160 @@ struct City {
     }
   }
 };
+
+// Scuffle: a blue orb and an orange one that can't leave each other alone. Orange starts most of it. Blue hits harder.
+struct Scuffle {
+  enum Mood { DRIFT, CIRCLE, SNEAK, POUNCE, CHASE, BACK_OFF, CLASH, SULK, CUDDLE };
+  struct Orb { float x, y, vx, vy, wobble, dim, tx, ty; } orb[2];  // 0 is blue, 1 is orange
+  struct Bit { float x, y, vx, vy, life; int from; } bits[12];
+  Mood mood = DRIFT;
+  bool ready = false;
+  int who = 1;             // the one doing something: sneaking, pouncing, chasing or sulking
+  float left = 0, spin = 0, turn = 1, flash = 0, flashX = 0, flashY = 0;
+  int hits[2] = {0, 0}, rounds = 0;
+  uint32_t dice = 4242;
+  float roll() { dice ^= dice << 13; dice ^= dice >> 17; dice ^= dice << 5; return (dice >> 8) / 16777216.0f; }
+
+  void start() {
+    for (int n = 0; n < 2; n++) { orb[n] = {}; orb[n].x = n ? 12 : 3; orb[n].y = n ? 5 : 10; orb[n].tx = orb[n].x; orb[n].ty = orb[n].y; }
+    for (auto& b : bits) b.life = 0;
+    flash = 0; ready = true; go(DRIFT, 3);
+  }
+  void go(Mood m, float seconds) { mood = m; left = seconds; turn = roll() < 0.5f ? -1 : 1; }
+  void pull(Orb& o, float x, float y, float strength, float top, float dt) {  // steer toward a spot, up to a top speed
+    float dx = x - o.x, dy = y - o.y, d = hypotf(dx, dy) + 0.01f, want = fminf(top, d * 3);
+    float k = 1 - expf(-dt * strength);
+    o.vx += (dx / d * want - o.vx) * k; o.vy += (dy / d * want - o.vy) * k;
+  }
+  void hit(int by, float power) {  // one sends the other flying
+    Orb &a = orb[by], &b = orb[1 - by];
+    float dx = b.x - a.x, dy = b.y - a.y, d = hypotf(dx, dy) + 0.01f; dx /= d; dy /= d;
+    power *= by == 0 ? 1.35f : 1;
+    b.vx = dx * power; b.vy = dy * power; a.vx = -dx * power * 0.35f; a.vy = -dy * power * 0.35f;
+    b.wobble = 1; a.wobble = fmaxf(a.wobble, 0.5f);
+    spark((a.x + b.x) / 2, (a.y + b.y) / 2, power / 22, 5);
+    hits[by]++;
+  }
+  void spark(float x, float y, float bright, int count) {
+    flash = bright; flashX = x; flashY = y;
+    for (auto& b : bits) if (b.life <= 0 && count-- > 0) { float a = roll() * 2 * (float)M_PI, v = 7 + 9 * roll(); b = {x, y, cosf(a) * v, sinf(a) * v, 1, count % 2}; }
+  }
+  void step(float dt) {
+    if (!ready) start();
+    if (dt <= 0) return;
+    left -= dt;
+    Orb &a = orb[who], &b = orb[1 - who];
+    float dx = b.x - a.x, dy = b.y - a.y, d = hypotf(dx, dy) + 0.01f, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    bool touching = d < 3.5f;
+    switch (mood) {
+      case DRIFT:  // wandering, never too far apart
+        for (int n = 0; n < 2; n++) {
+          Orb& o = orb[n]; const Orb& p = orb[1 - n];
+          if (hypotf(o.tx - o.x, o.ty - o.y) < 1.2f || roll() < dt * 0.3f) { o.tx = 2.5f + 10 * roll(); o.ty = 2.5f + 10 * roll(); }
+          float px = o.x - p.x, py = o.y - p.y, near = hypotf(px, py) + 0.01f, away = near < 5 ? (5 - near) * 0.8f : 0;
+          pull(o, o.tx + px / near * away, o.ty + py / near * away, 1.6f, n ? 3.4f : 2.5f, dt);
+        }
+        if (left <= 0) {
+          rounds++;
+          float r = roll();
+          if (r < 0.3f) go(CIRCLE, 2 + 1.5f * roll());
+          else if (r < 0.75f) { who = roll() < 0.7f; go(SNEAK, 1.6f + roll()); }
+          else if (r < 0.88f) go(BACK_OFF, 0.9f);
+          else go(CUDDLE, 3 + 2 * roll());
+        }
+        break;
+      case CIRCLE: {  // sizing each other up
+        spin += dt * turn * 2.6f;
+        float r = 3.6f + 0.5f * sinf(left * 3), cx = 7.5f + (mx - 7.5f) * 0.6f, cy = 7.5f + (my - 7.5f) * 0.6f;
+        float now = atan2f(orb[0].y - my, orb[0].x - mx) + turn * 0.7f;
+        for (int n = 0; n < 2; n++) pull(orb[n], cx + cosf(now + n * (float)M_PI) * r, cy + sinf(now + n * (float)M_PI) * r, 7, 9, dt);
+        if (left <= 0) { if (roll() < 0.55f) go(BACK_OFF, 0.7f); else { who = roll() < 0.7f; go(POUNCE, 1.2f); } }
+        break;
+      }
+      case SNEAK:  // creeping up in little starts, while the other one looks elsewhere
+        pull(a, b.x - dx / d * 4.6f, b.y - dy / d * 4.6f, 5, fmodf(left, 0.7f) < 0.35f ? 4.2f : 0.3f, dt);
+        pull(b, b.tx, b.ty, 1.5f, 1.3f, dt);
+        if (left <= 0) go(POUNCE, 1.3f);
+        break;
+      case POUNCE:
+        pull(a, b.x + b.vx * 0.08f, b.y + b.vy * 0.08f, 9, who ? 21 : 17, dt);
+        if (touching) {
+          hit(who, 22);
+          float r = roll();
+          if (r < 0.62f) { who = 1 - who; go(CHASE, 2.4f + 2 * roll()); }        // now it wants revenge
+          else if (r < 0.85f) { who = 1 - who; go(SULK, 2.6f); }
+          else go(BACK_OFF, 0.9f);
+        } else if (left <= 0) go(DRIFT, 2);  // missed
+        break;
+      case CHASE: {  // the one in front swerves away from the walls
+        float away = fmaxf(0, 6 - d), side = turn * (0.9f + 0.5f * sinf(left * 5));
+        float ex = dx / d - dy / d * side * 0.7f + (7.5f - b.x) * 0.16f, ey = dy / d + dx / d * side * 0.7f + (7.5f - b.y) * 0.16f, e = hypotf(ex, ey) + 0.01f;
+        pull(b, b.x + ex / e * 5, b.y + ey / e * 5, 7, (1 - who ? 12.5f : 10.5f) * (0.6f + 0.08f * away), dt);
+        if (left < 2.1f || b.wobble < 0.3f) pull(a, b.x, b.y, 5, who ? 12.5f : 11, dt);
+        if (touching && a.wobble < 0.35f) { hit(who, 19); if (roll() < 0.4f) { who = 1 - who; left = fmaxf(left, 1.6f); } else go(roll() < 0.4f ? SULK : DRIFT, 2.6f), who = mood == SULK ? 1 - who : who; }
+        else if (left <= 0) go(roll() < 0.5f ? BACK_OFF : DRIFT, roll() < 0.5f ? 0.9f : 2);
+        break;
+      }
+      case BACK_OFF:  // winding up, trembling
+        for (int n = 0; n < 2; n++) {
+          Orb& o = orb[n]; float s = n == who ? -1 : 1, cx = 7.5f + s * dx / d * 6, cy = 7.5f + s * dy / d * 6;
+          pull(o, cx, cy, 8, 11, dt);
+          if (left < 0.4f) { o.x += (roll() - 0.5f) * 0.35f; o.y += (roll() - 0.5f) * 0.35f; }
+        }
+        if (left <= 0) go(CLASH, 1.2f);
+        break;
+      case CLASH:
+        pull(a, b.x, b.y, 10, 24, dt); pull(b, a.x, a.y, 10, 24, dt);
+        if (touching) {
+          for (int n = 0; n < 2; n++) { float s = n == who ? -1 : 1, p = n ? 23 : 16; orb[n].vx = s * dx / d * p; orb[n].vy = s * dy / d * p; orb[n].wobble = 1; }  // orange flies farther
+          spark(mx, my, 1.5f, 10);
+          hits[0]++; hits[1]++;
+          who = roll() < 0.7f;
+          float r = roll();
+          if (r < 0.3f) go(CLASH, 1.5f), left = 1.5f, mood = BACK_OFF; else if (r < 0.6f) go(CHASE, 3); else if (r < 0.8f) go(SULK, 2.6f); else go(CUDDLE, 3.5f);
+        } else if (left <= 0) go(DRIFT, 2);
+        break;
+      case SULK:  // who sits by the wall, and the other one comes to check
+        if (left < 2) pull(a, a.x < 7.5f ? 1.9f : 13.1f, a.y, 2.5f, 1.6f, dt);
+        a.dim += (1 - a.dim) * clamp01(dt * 4);
+        if (left < 1.5f) pull(b, a.x - (a.x < 7.5f ? -4 : 4), a.y + sinf(left * 9) * 0.8f, 3, 4.5f, dt); else pull(b, b.x, b.y, 3, 1, dt);
+        if (left <= 0) go(roll() < 0.7f ? CUDDLE : DRIFT, 3);
+        break;
+      case CUDDLE: {  // friends again, for now
+        float now = atan2f(orb[0].y - my, orb[0].x - mx) + turn * 0.45f, r = 1.55f + 0.25f * sinf(left * 2.5f), cx = mx + (7.5f - mx) * 0.3f, cy = my + (7.5f - my) * 0.3f;
+        for (int n = 0; n < 2; n++) pull(orb[n], cx + cosf(now + n * (float)M_PI) * r, cy + sinf(now + n * (float)M_PI) * r, 4, 3.5f, dt);
+        if (left <= 0) { who = roll() < 0.75f; if (roll() < 0.6f) { hit(who, 15); go(CHASE, 2.5f); who = 1 - who; } else go(DRIFT, 3); }  // and somebody ruins it
+        break;
+      }
+    }
+    for (auto& o : orb) {
+      o.x += o.vx * dt; o.y += o.vy * dt;
+      for (int k = 0; k < 2; k++) {  // bounce off the edges
+        float &p = k ? o.y : o.x, &v = k ? o.vy : o.vx;
+        if (p < 1.5f) { p = 1.5f; if (v < -8) o.wobble = 1; v = fabsf(v) * 0.55f; }
+        if (p > 13.5f) { p = 13.5f; if (v > 8) o.wobble = 1; v = -fabsf(v) * 0.55f; }
+      }
+      o.wobble *= expf(-dt * 2.6f);
+      if (mood != SULK) o.dim *= expf(-dt * 3);
+    }
+    flash *= expf(-dt * 9);
+    for (auto& b : bits) if (b.life > 0) { b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= expf(-dt * 3); b.vy *= expf(-dt * 3); b.life -= dt * 2.2f; }
+  }
+  void draw(float (*rgb)[3], float f, double t) const {
+    static const float CORE[2][3] = {{0.0f, 0.36f, 1.0f}, {1.0f, 0.25f, 0.004f}};
+    for (int n = 0; n < 2; n++) {
+      const Orb& o = orb[n];
+      float speed = hypotf(o.vx, o.vy), ux = speed > 0.1f ? o.vx / speed : 1, uy = speed > 0.1f ? o.vy / speed : 0;
+      float shake = o.wobble * 0.38f * sinf((float)fmod(t * 26, 2 * M_PI)), reach = 1 + fminf(0.5f, speed * 0.028f) + shake;  // stretched when fast, jelly when hit
+      float size = 1.62f * (1 - 0.25f * o.dim) * (1 + 0.05f * sinf((float)fmod(t * 2.3 + n * 2, 2 * M_PI))), bright = 1 - 0.68f * o.dim;
+      for (int i = 0; i < PIXELS; i++) {
+        float dx = i % N - o.x, dy = i / N - o.y, along = (dx * ux + dy * uy) / (size * reach), across = (dx * -uy + dy * ux) * reach / size, q = along * along + across * across;
+        if (q > 14) continue;
+        float body = clamp01(1.45f - q * 0.62f), halo = 0.13f * expf(-q * 0.33f), hot = 0.30f * expf(-q * 2.4f);
+        for (int k = 0; k < 3; k++) rgb[i][k] += f * bright * (CORE[n][k] * (body + halo) + hot);
+      }
+    }
+    if (flash > 0.02f) for (int i = 0; i < PIXELS; i++) { float q = powf(i % N - flashX, 2) + powf(i / N - flashY, 2), v = f * flash * expf(-q / (3 + 9 * (1.5f - fminf(1.5f, flash)))); for (int k = 0; k < 3; k++) rgb[i][k] += v * (k == 2 ? 0.9f : k ? 0.9f : 1); }
+    for (auto& b : bits) if (b.life > 0) { const float* c = CORE[b.from]; Ants::speck(rgb, b.x, b.y, 0.4f + c[0], 0.4f + c[1], 0.4f + c[2], f * 0.7f * b.life); }
+  }
+};

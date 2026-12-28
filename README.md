@@ -48,6 +48,10 @@ The LEDs sit 0.4 inches behind the front, and these two play with that. Near thi
 
 The ants dig one new spot every 10 minutes or so, all day and night, and the farm is saved. In the City, windows turn on and off with the real time of day. Beat maker is in Games: your phone plays the sound, and Difuse lights up with it.
 
+## Scuffle
+
+A blue orb and an orange one that wander, chase, crash, sulk and make up. Orange starts most of the fights. Blue hits harder.
+
 ## Touch spot
 
 Optional. Tape foil behind the circle on the back, run a wire from it to pin 12, and turn it on in Settings, Touch spot. Tap for the next display, tap twice for a feeling, hold to sleep.

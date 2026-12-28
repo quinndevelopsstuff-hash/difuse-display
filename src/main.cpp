@@ -1,4 +1,4 @@
-// Difuse, version 0.20: a 16x16 desk light with 26 displays, including robot eyes, an ant farm and your own drawing, photos and text, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Difuse, version 0.20: a 16x16 desk light with 27 displays, including robot eyes, an ant farm and your own drawing, photos and text, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -28,7 +28,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.31";
+const char* VERSION_NAME = "0.32";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
