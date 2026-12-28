@@ -52,6 +52,10 @@ The ants dig one new spot every 10 minutes or so, all day and night, and the far
 
 A blue orb and an orange one that wander, chase, crash, sulk and make up. Orange starts most of the fights. Blue hits harder.
 
+## Clock
+
+Settings, Clock switches between rings and digital numbers, with the hour on top and the minutes below.
+
 ## Touch spot
 
 Optional. Tape foil behind the circle on the back, run a wire from it to pin 12, and turn it on in Settings, Touch spot. Tap for the next display, tap twice for a feeling, hold to sleep.

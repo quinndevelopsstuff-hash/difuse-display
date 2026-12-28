@@ -151,6 +151,10 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 <div class="card" style="margin-top:16px"><div class="line"><label for="hue">Any color</label><button class="act" id="blue">Difuse blue</button></div><input id="hue" type="range" min="0" max="360" value="207"></div>
 <div class="card"><label class="line">Use it for lava, rain, fire and ripples<input id="follow" type="checkbox"></label></div></section>
 
+<section class="view" id="d-clock" hidden><h1 tabindex="-1" style="margin-bottom:16px">Clock</h1>
+<div class="shot"><canvas id="c5" width="480" height="480"></canvas></div>
+<div class="keys" id="faces" role="group" aria-label="Clock style"><button data-i="0" aria-pressed="false">Rings</button><button data-i="1" aria-pressed="false">Digital</button></div></section>
+
 <section class="view" id="d-eyes" hidden><h1 tabindex="-1" style="margin-bottom:16px">Eyes</h1>
 <div class="shot"><canvas id="c4" width="480" height="480"></canvas></div>
 <div id="kinds" role="group" aria-label="Character"></div>
@@ -239,7 +243,7 @@ function play(now){requestAnimationFrame(play);if(offset===null||!q.length||now-
  const a=q[0],b=q[1]||a;if(at<a.ms)return;
  if(at>q[q.length-1].ms+60){if(q.length<3)lag=Math.min(1200,lag+15);return}   // ran dry: keep a bit more in hand
  const k=b.ms>a.ms?Math.min(1,(at-a.ms)/(b.ms-a.ms)):0;for(let i=0;i<768;i++)mix[i]=a.p[i]+(b.p[i]-a.p[i])*k;
- if(tab=='now')draw(mix,$('c'));else if(open=='draw'){if(making==2)draw(mix,$('live'))}else if(open=='panel')draw(mix,$('c2'),$('bare').checked);else if(open=='eyes')draw(mix,$('c4'));else if(tab=='displays'&&last&&last.mode==2&&!last.timerShown&&!last.test)draw(mix,$('tiles').children[last.display].firstChild);
+ if(tab=='now')draw(mix,$('c'));else if(open=='draw'){if(making==2)draw(mix,$('live'))}else if(open=='panel')draw(mix,$('c2'),$('bare').checked);else if(open=='eyes')draw(mix,$('c4'));else if(open=='clock')draw(mix,$('c5'));else if(tab=='displays'&&last&&last.mode==2&&!last.timerShown&&!last.test)draw(mix,$('tiles').children[last.display].firstChild);
  if(shown%3==0)wash(mix);drawn=now;shown++}
 requestAnimationFrame(play);
 // ---------- drawing ----------
@@ -359,6 +363,7 @@ const act=v=>{if(last&&last.mode!=2)return toast('Difuse is asleep. Tap the pict
 $('feelings').onclick=e=>{const v=e.target.dataset.v;if(v)act(v)};$('boo').onclick=()=>act(13);
 const PEEKS=['The eyes stay out of other displays.','About every 15 minutes','About every 5 minutes','About every minute and a half'];
 $('peek').onchange=e=>{hold();const v=+e.target.value;$('peekSay').textContent=PEEKS[v];if(last)last.peek=v;send('J',v)};
+$('faces').onclick=e=>{const i=e.target.dataset.i;if(!i)return;if(last)last.digital=+i;send('D',i);pick(0,false)};
 $('feel').onchange=e=>{hold();const v=+e.target.value;if(last)last.touch=v;$('feelNow').hidden=!v;send('Y',v)};
 let watching=false;async function watchTouch(){if(watching)return;watching=true;while(open=='touch'){if(!document.hidden)try{const s=await get('/status');$('feelNow').hidden=!s.touch;const on=s.touching>=100,b=$('feelBar').firstChild;b.style.width=Math.min(100,s.touching/2)+'%';b.className=on?'on':'';$('feelSay').textContent=on?'Touched':'Not touched';$('feelNum').textContent=s.touching+'%'}catch(e){}await wait(150)}watching=false}
 let reactIn=0;function react(won,after){clearTimeout(reactIn);reactIn=setTimeout(()=>boardOn&&send('E',won?1:2),after)}
@@ -522,7 +527,7 @@ $('gameGo').onclick=async()=>{if(playing&&game.state>0&&game.state<5)return stop
 pads.forEach((b,i)=>b.onpointerdown=()=>tap(i));$('pads').onclick=e=>{if(!e.detail){const i=pads.indexOf(e.target);if(i>=0)tap(i)}};   // detail is 0 when it's the keyboard
 function tap(i){if(!playing||game.state!=3||tapped>=game.round)return;tapped++;pads[i].classList.add('lit');setTimeout(()=>pads[i].classList.remove('lit'),180);drawGame();busy=busy.then(()=>get('/do?c=H&v='+i,{method:'POST'})).catch(()=>{})}
 // ---------- settings ----------
-const SETS=[['cycle','Cycle','Order and times'],['night','Night mode',''],['color','Color','Any color'],['eyes','Eyes','Pick a character'],['touch','Touch spot','Off'],['panel','LED panel','Power and setup'],['place','Location','For the sun path'],['nets','Networks','Nearby'],['pi','Pi core',''],['about','About','Version']];
+const SETS=[['cycle','Cycle','Order and times'],['night','Night mode',''],['color','Color','Any color'],['clock','Clock','Rings'],['eyes','Eyes','Pick a character'],['touch','Touch spot','Off'],['panel','LED panel','Power and setup'],['place','Location','For the sun path'],['nets','Networks','Nearby'],['pi','Pi core',''],['about','About','Version']];
 $('sets').innerHTML=SETS.map(([d,n,s])=>`<button class="set" data-d="${d}"><em>-</em><span><b>${n}</b><small>${s}</small></span></button>`).join('');
 $('sets').onclick=e=>{const b=e.target.closest('.set');if(b){history.pushState(0,'');go('settings',b.dataset.d);document.querySelector('#d-'+b.dataset.d+' h1').focus({preventScroll:true})}};
 const set=(d,v,s)=>{const b=$('sets').querySelector(`[data-d=${d}]`);b.querySelector('em').textContent=v;if(s)b.querySelector('small').textContent=s};
@@ -567,7 +572,7 @@ function show(s,mine){last=s;const run=s.mode==2;
  set('panel',s.panel==2?'Error':s.panel?'On':'Off');set('place',s.lat==40&&s.lon==-90?'Not set':'Set');set('nets',s.nets.length);set('pi',s.piKnown?s.piLoad+'%':'Quiet',s.piKnown?heat(s):'No news from fivepi');set('about',s.version);set('eyes',KINDS[s.eyes]);[...$('kinds').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.eyes&&s.display==EYES));
  if(mine||held())return;
  write('bright',s.bright);$('brightNow').textContent=$('bright').value+'%';fill($('bright'));write('hue',s.hue);write('nb',s.nightBright);$('nbNow').textContent=$('nb').value+'%';fill($('nb'));
- $('follow').checked=s.follow;$('buddy').checked=s.focusEyes==1;write('peek',s.peek);write('feel',s.touch);$('feelNow').hidden=!s.touch;set('touch',['Off','Firm touch','Normal','Light touch','Extra light'][s.touch]);$('peekSay').textContent=PEEKS[s.peek];$('night').checked=s.night==1;$('lit').checked=s.panel==1;$('test').checked=s.test==1;$('lit').disabled=s.panel==2;$('setup').hidden=!s.test;layout=s;
+ $('follow').checked=s.follow;$('buddy').checked=s.focusEyes==1;set('clock',s.digital?'Digital':'Rings');[...$('faces').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.digital));write('peek',s.peek);write('feel',s.touch);$('feelNow').hidden=!s.touch;set('touch',['Off','Firm touch','Normal','Light touch','Extra light'][s.touch]);$('peekSay').textContent=PEEKS[s.peek];$('night').checked=s.night==1;$('lit').checked=s.panel==1;$('test').checked=s.test==1;$('lit').disabled=s.panel==2;$('setup').hidden=!s.test;layout=s;
  write('nf',clock(s.nightFrom));write('nt',clock(s.nightTo));if(!placing){write('lat',s.lat);write('lon',s.lon)}}
 function details(s){
  if(open=='nets'&&s.nets.length)$('nets').replaceChildren(...[...s.nets].sort((a,b)=>b.rssi-a.rssi).map(n=>{const l=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=n.name||'Hidden network';b.textContent='Channel '+n.ch+', '+n.rssi+' dBm';b.className='dim small';l.append(a,b);return l}));

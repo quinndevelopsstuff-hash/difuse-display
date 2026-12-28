@@ -171,6 +171,7 @@ class Difuse {
   uint8_t textColor[3] = {0, 140, 255};
   void setText(const char* words) { strncpy(text, words, MAX_TEXT); text[MAX_TEXT] = 0; message.set(text); textScroll = 0; sizeText(); }
   EyeKind eyeKind = ROBOT;
+  bool digital = false;               // the clock in numbers instead of rings
   bool focusEyes = true;              // the eyes keep you company during the focus timer
   void react(Act a, double t) { act = a; actAt = t; }
   int peeks = 2;                      // peek-a-boo: 0 is off, up to 3 for often
@@ -281,7 +282,12 @@ class Difuse {
     pickColor();
     if (mode_ == ASLEEP) drawAsleep(t);
     else {
-      if (fade[CLOCK] > 0) drawClock(t, hour, minute, fade[CLOCK]);
+      if (fade[CLOCK] > 0) {
+        bool numbers = digital && hourNow >= 0 && hour >= 0 && mode_ == RUNNING;  // waking up and waiting for the time still look like the ring
+        numbersFade = clamp01(numbersFade + (numbers ? dt : -dt) / 0.6f);
+        if (numbersFade < 1) drawClock(t, hour, minute, fade[CLOCK] * (1 - numbersFade));
+        if (numbersFade > 0) drawDigital(dt, minute, fade[CLOCK] * numbersFade * clamp01(level.core));
+      }
       if (fade[WIFI_MAP] > 0) drawWifi(t, fade[WIFI_MAP] * clamp01(level.core));
       if (fade[ORB] > 0) drawOrb(t, fade[ORB] * clamp01(level.core));
       if (fade[LAVA] > 0) drawLava(t, fade[LAVA] * clamp01(level.core));
@@ -340,6 +346,7 @@ class Difuse {
   struct Levels { float core = 0, outer = 0, ring = -1; };
   Mode mode_ = ASLEEP;
   Display current = CLOCK;
+  float numbersFade = 0;
   Levels level, from;
   double since = 0, shownAt = 0, last = -1;
   float fade[DISPLAYS] = {1}, timerFade = 0, nightMix = 0;
@@ -386,6 +393,30 @@ class Difuse {
   void drawAsleep(double t) {
     float v = 0.08f + 0.07f * wave(t, 1.4);
     for (int i = 0; i < PIXELS; i++) if (radius[i] < 1) add(i, 0, v * 0.35f, v);
+  }
+
+  // The clock in numbers: the hour on top in the chosen color, the minutes below in white. Digits melt into the next one.
+  float ink[4][10] = {};  // how much of each digit shows, in each of the four places
+  void drawDigital(float dt, float minute, float f) {
+    static const char* const DIGIT[10][6] = {{".####.", "##..##", "##..##", "##..##", "##..##", ".####."}, {"..##..", ".###..", "..##..", "..##..", "..##..", ".####."},
+      {".####.", "##..##", "....##", "..###.", ".##...", "######"}, {"#####.", "....##", ".####.", "....##", "....##", "#####."}, {"##..##", "##..##", "##..##", "######", "....##", "....##"},
+      {"######", "##....", "#####.", "....##", "....##", "#####."}, {".####.", "##....", "#####.", "##..##", "##..##", ".####."}, {"######", "....##", "...##.", "..##..", "..##..", "..##.."},
+      {".####.", "##..##", ".####.", "##..##", "##..##", ".####."}, {".####.", "##..##", "##..##", ".#####", "....##", ".####."}};
+    int h = (int)hourNow % 12, m = std::min(59, (int)(minute * 60));
+    if (h == 0) h = 12;
+    int want[4] = {h / 10, h % 10, m / 10, m % 10};
+    bool fresh = fade[CLOCK] < 0.05f;
+    for (int p = 0; p < 4; p++) for (int d = 0; d < 10; d++) {
+      float to = d == want[p] && !(p == 0 && d == 0);  // no zero in front of the hour
+      ink[p][d] = fresh ? to : ink[p][d] + (to - ink[p][d]) * clamp01(dt * 5);
+      if (ink[p][d] < 0.01f) continue;
+      int left = p < 2 && h < 10 ? 5 : p % 2 ? 9 : 1, top = p < 2 ? 1 : 9;
+      for (int y = 0; y < 6; y++) for (int x = 0; x < 6; x++) if (DIGIT[d][y][x] == '#') {
+        float v = f * ink[p][d];
+        if (p < 2) add((top + y) * N + left + x, v * 0.09f, v * 0.09f, v);
+        else addPlain((top + y) * N + left + x, v * 0.62f, v * 0.56f, v * 0.46f);
+      }
+    }
   }
 
   void drawClock(double t, float hour, float minute, float f) {

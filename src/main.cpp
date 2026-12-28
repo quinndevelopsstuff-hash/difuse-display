@@ -28,7 +28,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.32";
+const char* VERSION_NAME = "0.33";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
@@ -488,7 +488,7 @@ void shareStatus(bool timeKnown) {
   char textColor[8];
   snprintf(textColor, sizeof textColor, "%02x%02x%02x", difuse.textColor[0], difuse.textColor[1], difuse.textColor[2]);
   j += ",\"text\":" + quoted(difuse.text) + ",\"textColor\":" + quoted(textColor);
-  j += ",\"eyes\":" + String((int)difuse.eyeKind) + ",\"focusEyes\":" + String(difuse.focusEyes ? 1 : 0) + ",\"peek\":" + String(difuse.peeks) + ",\"touch\":" + String(touchFeel.load()) + ",\"touching\":" + String(touchNow.load());
+  j += ",\"eyes\":" + String((int)difuse.eyeKind) + ",\"focusEyes\":" + String(difuse.focusEyes ? 1 : 0) + ",\"peek\":" + String(difuse.peeks) + ",\"digital\":" + String(difuse.digital ? 1 : 0) + ",\"touch\":" + String(touchFeel.load()) + ",\"touching\":" + String(touchNow.load());
   // For finding out why it stopped answering, if it ever does
   j += ",\"free\":" + String((int)esp_get_free_heap_size()) + ",\"least\":" + String((int)esp_get_minimum_free_heap_size());
   j += ",\"drops\":" + String(wifiDrops.load()) + ",\"why\":" + String((int)esp_reset_reason());
@@ -651,6 +651,7 @@ void setup() {
   difuse.eyeKind = (EyeKind)constrain(prefs.getInt("eyeKind", ROBOT), 0, EYE_KINDS - 1);
   difuse.focusEyes = prefs.getInt("focusEyes", 1);
   touchFeel = constrain(prefs.getInt("touch", 0), 0, 4);
+  difuse.digital = prefs.getInt("digital", 0);
   int peek = constrain(prefs.getInt("peek", 2), 0, 3);
 
   WiFi.onEvent(onWifi);
@@ -702,6 +703,7 @@ void loop() {
     if (c.what == 'B') { difuse.focusEyes = c.value; prefs.putInt("focusEyes", difuse.focusEyes); }
     if (c.what == 'J') { int v = constrain(c.value, 0, 3); difuse.setPeeks(v); prefs.putInt("peek", v); }
     if (c.what == 'K') difuse.stillPlaying(t);
+    if (c.what == 'D') { difuse.digital = c.value; prefs.putInt("digital", difuse.digital); }
     if (c.what == 'Y') { touchFeel = constrain(c.value, 0, 4); prefs.putInt("touch", touchFeel); }
     if (c.what == 'd' && c.value >= 0 && c.value < DISPLAYS) { difuse.cycling = false; difuse.wake(t); difuse.pick((Display)c.value, t); }
     if (c.what == 'a') { difuse.cycling = true; difuse.wake(t); difuse.pick(difuse.display(), t); }
