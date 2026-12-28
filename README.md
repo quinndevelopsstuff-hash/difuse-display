@@ -38,7 +38,7 @@ The buttons under the brightness slider send a feeling, like love, mad, dizzy or
 
 ## Games
 
-In Displays, tap Games. Stacker and Blocks run on Difuse itself, with your phone as the controller. Color memory, Flood, Color match and Lights out are there too. Ask Difuse answers yes or no questions.
+In Displays, tap Games. Cyclops Boss, Three Cups, Stacker and Blocks run on Difuse itself, with your phone as the controller. Color memory, Flood, Color match and Lights out are there too. Ask Difuse answers yes or no questions.
 
 ## Hyperspace and Aquarium
 

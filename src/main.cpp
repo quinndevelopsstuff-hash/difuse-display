@@ -28,7 +28,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.44";
+const char* VERSION_NAME = "0.45";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -70,7 +70,7 @@ std::atomic<bool> pageOpened{false};  // someone found the page
 std::atomic<int> touchFeel{0};  // how light a touch counts. 0 is off.
 std::atomic<int> touchNow{0};   // for the page: 100 is enough to count
 std::atomic<int> heardNow[10];  // for the sounds on a phone
-std::atomic<int> gameNow[4] = {{0}, {0}, {0}, {0}};
+std::atomic<int> gameNow[5];
 SemaphoreHandle_t lock;         // guards what the web server reads
 // The last 2 seconds of frames, so the page can fetch several at once and play them smoothly
 struct Frame { uint32_t ms; uint8_t pixels[PIXELS * 3]; };
@@ -435,8 +435,8 @@ esp_err_t sendHeard(httpd_req_t* r) {  // GET /heard, asked for a few times a se
   return httpd_resp_send(r, text, HTTPD_RESP_USE_STRLEN);
 }
 esp_err_t sendGame(httpd_req_t* r) {
-  char text[80];
-  snprintf(text, sizeof text, "{\"state\":%d,\"round\":%d,\"got\":%d,\"best\":%d}", gameNow[0].load(), gameNow[1].load(), gameNow[2].load(), gameNow[3].load());
+  char text[100];
+  snprintf(text, sizeof text, "{\"state\":%d,\"round\":%d,\"got\":%d,\"best\":%d,\"part\":%d}", gameNow[0].load(), gameNow[1].load(), gameNow[2].load(), gameNow[3].load(), gameNow[4].load());
   httpd_resp_set_type(r, "application/json");
   httpd_resp_set_hdr(r, "Cache-Control", "no-store");
   return httpd_resp_send(r, text, HTTPD_RESP_USE_STRLEN);
@@ -500,7 +500,7 @@ void shareStatus(bool timeKnown) {
   difuse.cycle.write(cycle, sizeof cycle);
   j += ",\"cycle\":\"" + String(cycle) + "\",\"follow\":" + String(difuse.followColor ? "true" : "false");
   j += ",\"timer\":" + String((int)ceilf(difuse.timerLeft(seconds()))) + ",\"timerShown\":" + String(difuse.showingTimer() ? 1 : 0);
-  j += ",\"party\":" + String(difuse.party ? 1 : 0) + ",\"game\":" + String(difuse.game == NO_GAME ? 0 : difuse.game == PICTURE ? 200 : difuse.game == STACKER ? 201 : difuse.game == BLOCKS ? 202 : difuse.gameRound + 1);
+  j += ",\"party\":" + String(difuse.party ? 1 : 0) + ",\"game\":" + String(difuse.game == NO_GAME ? 0 : difuse.game == PICTURE ? 200 : difuse.arcade() ? 201 + difuse.game - STACKER : difuse.gameRound + 1);
   char textColor[8];
   snprintf(textColor, sizeof textColor, "%02x%02x%02x", difuse.textColor[0], difuse.textColor[1], difuse.textColor[2]);
   j += ",\"text\":" + quoted(difuse.text) + ",\"textColor\":" + quoted(textColor);
@@ -571,7 +571,7 @@ void checkTouch(double t) {
   TouchSpot::Event e = touch.feed(touchRead(TOUCH_PIN), t);
   touchNow = constrain((int)(touch.strength * 100), 0, 999);
   if (difuse.arcade() && !difuse.arcadeOver()) {  // it's a button for the games, too
-    if (touch.justPressed) { difuse.stillPlaying(t); difuse.playArcade(difuse.game == STACKER ? 0 : 2); }
+    if (touch.justPressed) { difuse.stillPlaying(t); if (difuse.game == STACKER || difuse.game == BLOCKS) difuse.playArcade(difuse.game == STACKER ? 0 : 2); }
     return;
   }
   if (e == TouchSpot::NOTHING) return;
@@ -604,7 +604,7 @@ void saveAnts() {
   difuse.ants.changed = false;
 }
 
-int savedBest = 0, savedStack = 0, savedBlocks = 0;  // the best scores
+int savedBest = 0, savedStack = 0, savedBlocks = 0, savedCups = 0, savedBoss = 0;  // the best scores
 bool partyOver = false;   // someone ended the New Year's fireworks early
 
 void useDrawing() {
@@ -656,6 +656,8 @@ void setup() {
   difuse.gameBest = savedBest = prefs.getInt("best", 0);
   difuse.stackBest = savedStack = prefs.getInt("best2", 0);
   difuse.blocksBest = savedBlocks = prefs.getInt("best3", 0);
+  difuse.cupsBest = savedCups = prefs.getInt("best4", 0);
+  difuse.bossBest = savedBoss = prefs.getInt("best5", 0);
   if (prefs.getBytes("drawing", newDrawing, sizeof newDrawing) == sizeof newDrawing) useDrawing();
   for (int n = constrain((int)prefs.getInt("photos", 0), 0, MAX_PHOTOS); newPhotoCount < n; newPhotoCount++) {
     char key[20];
@@ -714,7 +716,7 @@ void loop() {
       if (c.what == 'p') continue;  // a tap on the panel only ends it
     }
     if (c.what == 'G') {
-      if (c.value > 1) { difuse.wake(t); difuse.startArcade(c.value == 2 ? STACKER : BLOCKS, t); }
+      if (c.value > 1) { difuse.wake(t); difuse.startArcade((GameState)constrain(STACKER + c.value - 2, STACKER, BOSS), t); }
       else if (c.value) difuse.startGame(t);
       else difuse.endGame();
     }
@@ -824,6 +826,8 @@ void loop() {
   if (difuse.gameBest > savedBest) prefs.putInt("best", savedBest = difuse.gameBest);
   if (difuse.stackBest > savedStack) prefs.putInt("best2", savedStack = difuse.stackBest);
   if (difuse.blocksBest > savedBlocks) prefs.putInt("best3", savedBlocks = difuse.blocksBest);
+  if (difuse.cupsBest > savedCups) prefs.putInt("best4", savedCups = difuse.cupsBest);
+  if (difuse.bossBest > savedBoss) prefs.putInt("best5", savedBoss = difuse.bossBest);
 
   updateNetworks(t, dt);
 
@@ -896,7 +900,7 @@ void loop() {
   Difuse::Heard h = difuse.heard();
   int parts[10] = {h.display, h.strikes, h.ago, h.near, h.flash, h.rain, h.fire, h.flies, h.dusk, h.outside};
   for (int i = 0; i < 10; i++) heardNow[i] = parts[i];
-  gameNow[0] = difuse.game; gameNow[1] = difuse.arcade() ? difuse.score() : difuse.gameRound; gameNow[2] = difuse.arcade() ? difuse.arcadeOver() : difuse.gameGot; gameNow[3] = difuse.bestNow();
+  gameNow[0] = difuse.game; gameNow[1] = difuse.arcade() ? difuse.score() : difuse.gameRound; gameNow[2] = difuse.arcade() ? difuse.arcadeOver() : difuse.gameGot; gameNow[3] = difuse.bestNow(); gameNow[4] = difuse.gamePart();
 
   xSemaphoreTake(lock, portMAX_DELAY);
   Frame& f = frames[made % KEPT];

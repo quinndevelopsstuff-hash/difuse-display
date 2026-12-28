@@ -19,7 +19,7 @@ enum Tune { STORM_OFTEN, STORM_FLASH, STORM_RAIN, STORM_FAR, CANDLE_FLICKER, CAN
   IGNORE_NIGHT,  // which room lights stay bright at night: 1 the storm, 2 the candle, 4 the fire
   TUNES };
 constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
-enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE, STACKER, BLOCKS };
+enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE, STACKER, BLOCKS, CUPS, BOSS };
 enum EyeKind { ROBOT, ROUND, CAT, CYCLOPS, ANGRY, DROWSY, EYE_KINDS };
 enum Act { NO_ACT, CHEER, DROOP, LOVE, STARRY, LAUGH, CRY, MAD, DIZZY, SHOCKED, WINK, ZZZ, COOL, PEEK, ASK, ACTS };  // short things the eyes do on top of whatever is showing
 enum Mode { ASLEEP, BOOTING, RUNNING, STOPPING };
@@ -242,24 +242,31 @@ class Difuse {
   // The two that run here
   Stacker stacker;
   Blocks blocks;
+  Cups cups;
+  Boss boss;
   Ants ants;
   City city;
   Scuffle scuffle;
   float hourNow = -1;  // 0 to 24, or below 0 before the time is known
   // Where the sun is, or a guess from the clock until the location is worked out
   float sunNow() const { if (skyKnown) return sunAt; if (hourNow < 0) return 1.5f; float h = hourNow - 6.5f; if (h < 0) h += 24; return h < 12 ? h / 12 : h / 12; }
-  int stackBest = 0, blocksBest = 0;
-  bool arcade() const { return game == STACKER || game == BLOCKS; }
-  bool arcadeOver() const { return game == STACKER ? stacker.over : blocks.over; }
-  int score() const { return game == STACKER ? stacker.height : blocks.lines; }
-  int bestNow() const { return game == STACKER ? stackBest : game == BLOCKS ? blocksBest : gameBest; }
+  int stackBest = 0, blocksBest = 0, cupsBest = 0, bossBest = 0;
+  bool arcade() const { return game >= STACKER; }
+  bool arcadeOver() const { return game == STACKER ? stacker.over : game == BLOCKS ? blocks.over : game == CUPS ? cups.over : boss.over; }
+  int score() const { return scoreOf(game); }
+  int scoreOf(int g) const { return g == STACKER ? stacker.height : g == BLOCKS ? blocks.lines : g == CUPS ? cups.wins : boss.beaten; }
+  int& bestOf(int g) { return g == STACKER ? stackBest : g == BLOCKS ? blocksBest : g == CUPS ? cupsBest : bossBest; }
+  // What the page needs besides the score: whether it's time to pick a cup, or which boss it is and the lives left
+  int gamePart() const { return game == CUPS ? cups.part == Cups::PICK : game == BOSS ? Boss::kindOf(boss.beaten).eyes * 10 + boss.lives : 0; }
+  int bestNow() { return arcade() ? bestOf(game) : gameBest; }
   void startArcade(GameState which, double t) {
     act = NO_ACT; overAt = -1;
-    if (which == STACKER) stacker.start(); else { roll(); blocks.start(dice); }
+    roll();
+    if (which == STACKER) stacker.start(); else if (which == BLOCKS) blocks.start(dice); else if (which == CUPS) cups.start(dice); else boss.start(dice);
     setGame(which, t);
     bestBefore = bestNow();
   }
-  void playArcade(int move) { if (game == STACKER) stacker.tap(); else if (game == BLOCKS) blocks.move(move); }
+  void playArcade(int move) { if (game == STACKER) stacker.tap(); else if (game == BLOCKS) blocks.move(move); else if (game == CUPS) cups.pick(move); else if (game == BOSS) boss.steer(move / 10.0f); }
   void ask(int i, double t) { answered = i < 0 || i >= ANSWERS ? ANSWERS - 1 : i; answer.set(ANSWER[answered]); answerFits = fitBig(answer, bigAnswer); react(ASK, t); }
   void endGame() { game = NO_GAME; act = NO_ACT; }
 
@@ -1650,9 +1657,9 @@ class Difuse {
   void setGame(GameState s, double t) { game = s; gameAt = t; }
   double overAt = -1;
   void stepArcade(double t, float dt) {
-    if (game == STACKER) stacker.step(dt); else blocks.step(dt);
+    if (game == STACKER) stacker.step(dt); else if (game == BLOCKS) blocks.step(dt); else if (game == CUPS) cups.step(dt); else boss.step(dt);
     if (!arcadeOver()) return;
-    if (overAt < 0) { overAt = t; int& best = game == STACKER ? stackBest : blocksBest; best = std::max(best, score()); }
+    if (overAt < 0) { overAt = t; int& best = bestOf(game); best = std::max(best, score()); }
     double s = t - overAt;
     if (s > 1.1 && actAt < overAt) react(score() > bestBefore ? CHEER : DROOP, t);
     if (s > 30) endGame();
@@ -1685,13 +1692,50 @@ class Difuse {
   float shade[PIXELS][3] = {};
   bool picturing = false;
   GameState shownGame = NO_GAME;
+  void drawBoss(double t, float f) {
+    const Boss& b = boss;
+    const Boss::Kind& k = Boss::kindOf(b.beaten);
+    static const float SHIP[3] = {0.05f, 0.75f, 1}, SHOT[3] = {0.5f, 0.9f, 1}, HOT[3] = {1, 0.16f, 0.02f}, RED[3] = {1, 0.02f, 0.02f}, LIFE[3] = {0.05f, 0.9f, 0.15f};
+    bool dying = b.part == Boss::DYING;
+    // The beam, and the thin line that warns you where it will be
+    if (b.attack == Boss::BEAM && (b.part == Boss::AIM || b.part == Boss::FIRE)) {
+      bool on = b.part == Boss::FIRE;
+      float wide = on ? 1.35f : 0.35f, v = on ? 0.9f * clamp01((0.65f / b.pace() - b.at) * 9) : 0.10f + 0.12f * clamp01(b.at * b.pace() / 0.95f);
+      lightBox(rgb, b.beamX - wide + 0.5f, fmaxf(0, b.bossY + 1), b.beamX + wide + 0.5f, N, HOT, f * v);
+    }
+    // The boss is the same face as on the Eyes display, only smaller and up in the corner of the sky
+    Look l;
+    float s = b.at, mad = b.health * 2 <= k.health ? 1 : 0.35f;
+    l.shake = b.bossX - 7.5f + (b.hurt > 0 ? 0.35f * b.hurt * sinf((float)fmod(t * 45, 2 * M_PI)) : 0);
+    l.hop = b.bossY - 7.5f;
+    l.x = fmaxf(-1, fminf(1, (b.x - b.bossX) / 6)); l.y = 0.9f;
+    l.open = b.open; l.mad = mad; l.surprised = b.part == Boss::FIRE ? 0.8f : 0;
+    if (dying) { l.mad = 0; l.sad = 1; l.open = clamp01(1 - (s - 0.3f)); l.x = sinf(s * 14); l.y = cosf(s * 14); }
+    EyeKind mine = eyeKind;
+    eyeKind = (EyeKind)k.eyes;
+    paintEyes(l, f * (dying ? clamp01(1.7f - s) : 1) * (b.part == Boss::SHUT ? 0.55f : 1), k.eyes == CYCLOPS ? 0.56f : 0.52f);
+    eyeKind = mine;
+    if (b.hurt > 0) for (int i = 0; i < PIXELS; i++) { float d = hypotf(i % N - b.bossX, i / N - b.bossY); addPlain(i, f * 0.35f * b.hurt * clamp01(3.5f - d), 0, 0); }
+    if (dying) for (int i = 0; i < PIXELS; i++) {   // a ring of light rolls out
+      float d = hypotf(i % N - b.bossX, i / N - b.bossY), v = f * 0.7f * clamp01(1.6f - fabsf(d - s * 11)) * clamp01(1.3f - s);
+      addPlain(i, v, v * 0.6f, v * 0.12f);
+    }
+    lightBox(rgb, 0, 0, N * fminf(1, (float)b.health / k.health), 0.9f, RED, f * (dying ? 0 : 0.30f));  // its health
+    for (auto& d : b.bits) if (d.y > -50) { dot(d.x, d.y, f, f * 0.30f, f * 0.03f); dot(d.x, d.y - 0.6f, f * 0.4f, f * 0.08f, 0); }
+    for (auto& d : b.shots) if (d.y > -50) dot(d.x, d.y, f * SHOT[0], f * SHOT[1], f * SHOT[2]);
+    if (!b.over && (b.safe <= 0 || fmod(b.safe, 0.36) < 0.2)) { lightBox(rgb, b.x - 0.6f, 14, b.x + 1.6f, 15, SHIP, f); lightBox(rgb, b.x, 13, b.x + 1, 14, SHIP, f); }
+    if (b.over || b.safe > 1.1f) for (int i = 0; i < PIXELS; i++) { float d = hypotf(i % N - b.x, i / N - 14), v = f * clamp01(1.4f - fabsf(d - b.boom * 9)) * clamp01(1 - b.boom * 1.6f); addPlain(i, v, v * 0.3f, v * 0.05f); }
+    for (int n = 0; n < b.lives; n++) lightBox(rgb, n * 2, 15.1f, n * 2 + 1, N, LIFE, f * 0.45f);
+  }
   void drawGame(double t, float f) {
     if (game != NO_GAME) { picturing = game == PICTURE; shownGame = game; }  // remembered while it fades out
-    if (shownGame == STACKER || shownGame == BLOCKS) {
+    if (shownGame >= STACKER) {
       bool done = overAt >= 0 && t - overAt > 2.5;  // the score waits behind the eyes
-      if (done) drawNumber(shownGame == STACKER ? stacker.height : blocks.lines, f);
+      if (done) drawNumber(scoreOf(shownGame), f);
       else if (shownGame == STACKER) stacker.draw(rgb, f);
-      else blocks.draw(rgb, f);
+      else if (shownGame == BLOCKS) blocks.draw(rgb, f);
+      else if (shownGame == CUPS) cups.draw(rgb, f);
+      else drawBoss(t, f);
       return;
     }
     if (picturing) {
