@@ -432,8 +432,10 @@ class Difuse {
     }
   }
   void add(int i, float r, float g, float b) {
-    float white = fminf(r, fminf(g, b)), rest = fmaxf(r, fmaxf(g, b)) - white;
-    for (int c = 0; c < 3; c++) rgb[i][c] += white + rest * color[c];
+    float white = fminf(r, fminf(g, b)), top = fmaxf(r, fmaxf(g, b));
+    // A little white softens blue, but turns red pink. So colors without blue in them only keep what's meant to be white.
+    if (white > 0) white *= color[2] + (1 - color[2]) * clamp01((white / top - 0.35f) / 0.4f);
+    for (int c = 0; c < 3; c++) rgb[i][c] += white + (top - white) * color[c];
   }
   // The WiFi map's colors mean signal strength, so they stay as they are.
   void addPlain(int i, float r, float g, float b) { rgb[i][0] += r; rgb[i][1] += g; rgb[i][2] += b; }
@@ -1246,7 +1248,7 @@ class Difuse {
   void drawBorder(float dt, float f) {
     if (border) {
       float to[3];
-      if (border < 0) for (int k = 0; k < 3; k++) to[k] = eyeKind == ROUND || eyeKind == CYCLOPS ? color[k] : 0.09f + 0.91f * color[k];  // the ring in a round eye, or the whole eye
+      if (border < 0) for (int k = 0; k < 3; k++) to[k] = eyeKind == ROUND || eyeKind == CYCLOPS ? color[k] : color[k] + (1 - color[k]) * 0.09f * color[2];  // the ring in a round eye, or the whole eye
       else if (border == 0xffffff) { to[0] = 0.86f; to[1] = 1; to[2] = 0.68f; }  // white, as measured on this panel
       else for (int k = 0; k < 3; k++) to[k] = (border >> (16 - 8 * k) & 255) / 255.0f;
       for (int k = 0; k < 3; k++) frame[k] += (to[k] - frame[k]) * (frameFade <= 0 ? 1 : fminf(1, dt * 6));

@@ -458,7 +458,7 @@ $('panel').onclick=()=>send('p',0);
 const fill=i=>i.style.setProperty('--at',(i.value-i.min)/(i.max-i.min)*100+'%');
 let sentAt=0;function slide(id,c,label){const i=$(id);i.oninput=()=>{hold();fill(i);if(label)$(label).textContent=i.value+'%';if(c!='W'&&performance.now()-sentAt>150){sentAt=performance.now();send(c,i.value)}};i.onchange=()=>{hold();send(c,i.value)}}
 slide('bright','b','brightNow');slide('nb','W','nbNow');slide('hue','k');
-const COLORS=[['Difuse blue','#37a5f0',207],['Green','#3fd07c',145],['Gold','#ffc23d',42],['Red','#ff4d3d',5],['Violet','#a06bff',260],['White','#f4f1ea',-1]];
+const COLORS=[['Difuse blue','#37a5f0',207],['Green','#3fd07c',145],['Gold','#ffc23d',42],['Red','#ff3b30',0],['Violet','#a06bff',260],['White','#f4f1ea',-1]];
 $('dots').innerHTML=COLORS.map(([n,x],i)=>`<button data-i="${i}" aria-label="${n}" aria-pressed="false"><i style="background:${x}"></i></button>`).join('');
 function color(h){hold();if(last){last.sat=h<0?0:100;if(h>=0)last.hue=h;show(last,true)}h<0?send('s',0):send('k',h)}
 $('dots').onclick=e=>{const b=e.target.closest('button');if(b)color(COLORS[b.dataset.i][2])};$('blue').onclick=()=>color(207);

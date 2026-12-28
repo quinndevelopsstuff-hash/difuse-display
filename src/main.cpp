@@ -29,7 +29,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.47";
+const char* VERSION_NAME = "0.48";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -653,6 +653,7 @@ void setup() {
   prefs.begin("reactor");  // the old name. Changing it would lose the saved settings.
   difuse.brightness = prefs.getInt("bright", 70) / 100.0f;
   difuse.hue = prefs.getInt("hue", 207);
+  if (difuse.hue == 5) difuse.hue = 0;  // what Red was before 0.48
   difuse.saturation = prefs.getInt("sat", 100);
   latitude = prefs.getFloat("lat", latitude);
   longitude = prefs.getFloat("lon", longitude);
