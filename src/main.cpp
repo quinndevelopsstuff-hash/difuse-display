@@ -28,7 +28,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.42";
+const char* VERSION_NAME = "0.43";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -69,6 +69,7 @@ std::atomic<bool> pageOpened{false};  // someone found the page
 // The game, for the page to follow closely: state, round, how many are right so far, best
 std::atomic<int> touchFeel{0};  // how light a touch counts. 0 is off.
 std::atomic<int> touchNow{0};   // for the page: 100 is enough to count
+std::atomic<int> heardNow[10];  // for the sounds on a phone
 std::atomic<int> gameNow[4] = {{0}, {0}, {0}, {0}};
 SemaphoreHandle_t lock;         // guards what the web server reads
 // The last 2 seconds of frames, so the page can fetch several at once and play them smoothly
@@ -424,6 +425,15 @@ esp_err_t takeText(httpd_req_t* r) {  // POST /text?c=008cff with the message as
   xSemaphoreGive(lock);
   return httpd_resp_send(r, "ok", 2);
 }
+esp_err_t sendHeard(httpd_req_t* r) {  // GET /heard, asked for a few times a second while a phone plays the sounds
+  char text[120];
+  int at = snprintf(text, sizeof text, "[");
+  for (int i = 0; i < 10; i++) at += snprintf(text + at, sizeof text - at, i ? ",%d" : "%d", heardNow[i].load());
+  snprintf(text + at, sizeof text - at, "]");
+  httpd_resp_set_type(r, "application/json");
+  httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+  return httpd_resp_send(r, text, HTTPD_RESP_USE_STRLEN);
+}
 esp_err_t sendGame(httpd_req_t* r) {
   char text[80];
   snprintf(text, sizeof text, "{\"state\":%d,\"round\":%d,\"got\":%d,\"best\":%d}", gameNow[0].load(), gameNow[1].load(), gameNow[2].load(), gameNow[3].load());
@@ -434,7 +444,7 @@ esp_err_t sendGame(httpd_req_t* r) {
 void startServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.stack_size = 8192;
-  config.max_uri_handlers = 20;
+  config.max_uri_handlers = 24;
   config.lru_purge_enable = true;  // drop the oldest visitor instead of refusing a new one
   config.open_fn = onOpen;
   httpd_handle_t server = nullptr;
@@ -459,6 +469,7 @@ void startServer() {
   route("/photos", HTTP_POST, takePhotos);
   route("/text", HTTP_POST, takeText);
   route("/game", HTTP_GET, sendGame);
+  route("/heard", HTTP_GET, sendHeard);
   route("/play", HTTP_POST, takePicture);
   route("/pi", HTTP_POST, takePi);
   route("/place", HTTP_POST, takePlace);
@@ -878,6 +889,9 @@ void loop() {
   float dusk = fadeAt ? fmaxf(0, fminf(1, (float)(fadeAt - t) / 60)) : 1;
   difuse.dusk = fadeAt ? dusk * dusk : fminf(1, difuse.dusk + dt);
   difuse.render(t, hour, minute);
+  Difuse::Heard h = difuse.heard();
+  int parts[10] = {h.display, h.strikes, h.ago, h.near, h.flash, h.rain, h.fire, h.flies, h.dusk, h.outside};
+  for (int i = 0; i < 10; i++) heardNow[i] = parts[i];
   gameNow[0] = difuse.game; gameNow[1] = difuse.arcade() ? difuse.score() : difuse.gameRound; gameNow[2] = difuse.arcade() ? difuse.arcadeOver() : difuse.gameGot; gameNow[3] = difuse.bestNow();
 
   xSemaphoreTake(lock, portMAX_DELAY);

@@ -167,6 +167,12 @@ class Difuse {
   uint8_t tune[TUNES] = {50, 70, 40, 30, 35, 50, 50, 0, 50, 50, 0, 55, 50, 50, 100, 0, 100, 100, 0, 0, 0, 1};
   bool stormOutside() const { return tune[STORM_SHOW] < 50; }
   void strike() { strikeNow = true; }
+  // What a phone needs to play along: how close and bright the last strike was, how long ago, and how strong the rest is
+  struct Heard { int display, strikes, ago, near, flash, rain, fire, flies, dusk; bool outside; };
+  Heard heard() {
+    bool on = mode_ == RUNNING && ambient(current) && game == NO_GAME && !showingTimer() && !party;
+    return {on ? (int)current : -1, strikes, (int)(fminf(strikeAge, 99) * 1000), (int)(strikeNear * 100), (int)(strikeFlash * 100), (int)(fmaxf(0, rainNow) * 100), (int)dial[FIRE_SIZE], (int)dial[FLY_COUNT], (int)(dusk * 100), stormOutside()};
+  }
   static bool ambient(int d) { return d == LIGHTNING || d == CANDLE || d == FIRE || d == FIREFLIES; }
   float dusk = 1;        // goes to 0 as the ambiance timer runs out
   bool redTint = false;  // at night, whatever still makes sense in one color turns red
@@ -721,10 +727,12 @@ class Difuse {
   float stormDial(int k) { return tune[STORM_RANDOM] >> k & 1 ? roll() : tune[k] / 100.0f; }
   float strikeFlash = 0.7f, rainNow = -1, rainGoal = 0, rainFor = 0, scene = -1;
   float windowSide = 1;
+  int strikes = 0;
   void newStrike() {
     float far = stormDial(STORM_FAR);
     strikeFlash = stormDial(STORM_FLASH); windowSide = roll() < 0.5f ? -1 : 1;
     strikeNear = clamp01(1 - far + 0.5f * (roll() - 0.5f));
+    strikes++;
     strikeAge = 0; strikeX = 2 + 12 * roll();
     pulse[0] = 1; pulse[1] = roll() < 0.75f ? 0.45f + 0.55f * roll() : 0; pulse[2] = pulse[1] > 0 && roll() < 0.45f ? 0.3f + 0.5f * roll() : 0;
     float x = strikeX, side = roll() < 0.5f ? -1 : 1, bx = 0;
@@ -750,6 +758,9 @@ class Difuse {
     scene = scene < 0 || f < 0.05f ? to : scene + fmaxf(-dt, fminf(dt, to - scene));
     float after = strikeAge < 3 ? 0.22f * expf(-strikeAge * 3.2f) : 0, power = 0.12f + 0.88f * strikeFlash;
     float sky = fminf(1, hot + after) * power, seen = clamp01((strikeNear - 0.35f) * 4);  // far away, only the clouds light up
+    if (tune[STORM_RANDOM] >> STORM_RAIN & 1) { if ((rainFor -= dt) <= 0) { rainFor = 25 + 50 * roll(); rainGoal = fmaxf(0, roll() * 1.2f - 0.2f); } }  // it comes and goes
+    else { rainGoal = tune[STORM_RAIN] / 100.0f; rainFor = 0; }
+    rainNow = rainNow < 0 ? rainGoal : rainNow + (rainGoal - rainNow) * fminf(1, dt / (rainFor > 0 ? 6 : 0.5f));
     // From outside: the closer the strike, the brighter and sharper. Far ones only glow, and take their time.
     float glow = 0, slow = 17 - 11 * (1 - strikeNear);
     for (int k = 0; k < 3; k++) { float s = strikeAge - k * 0.17f; if (s >= 0) glow += pulse[k] * expf(-s * slow) * clamp01(s * 12 + strikeNear * 1.3f); }
@@ -767,9 +778,6 @@ class Difuse {
       float s = f * sky * (0.25f + 0.75f * strikeNear) * lit * (seen > 0.5f ? 0.05f + 0.30f * c * c : 0.15f + 0.75f * c);
       addPlain(i, v * 0.16f + s * 0.66f, v * 0.34f + s * 0.76f, v + s);
     }
-    if (tune[STORM_RANDOM] >> STORM_RAIN & 1) { if ((rainFor -= dt) <= 0) { rainFor = 25 + 50 * roll(); rainGoal = fmaxf(0, roll() * 1.2f - 0.2f); } }  // it comes and goes
-    else { rainGoal = tune[STORM_RAIN] / 100.0f; rainFor = 0; }
-    rainNow = rainNow < 0 ? rainGoal : rainNow + (rainGoal - rainNow) * fminf(1, dt / (rainFor > 0 ? 6 : 0.5f));
     if (rainNow > 0.01f) {
       float wet = rainNow, drops = 22 * wet;
       rainClock = fmodf(rainClock + dt * (0.75f + 0.5f * wet), 4096);

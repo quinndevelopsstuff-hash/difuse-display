@@ -99,3 +99,5 @@ Power it from a USB-C charger, not a computer's USB port. The code limits the li
 - `sim/build.sh` runs the same code on a computer, without a board.
 
 The sun and moon displays need a rough location, which you set on the web page under Settings, Location. It is saved on the board, not in this repo.
+
+The ambiance page can play thunder, rain, a fire and crickets through your phone. They are all real recordings, credited in [sounds/CREDITS.md](sounds/CREDITS.md).
