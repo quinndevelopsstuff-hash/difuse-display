@@ -308,7 +308,7 @@ class Difuse {
       if (fade[BLACK_HOLE] > 0) drawBlackHole(t, dt, fade[BLACK_HOLE] * clamp01(level.core));
       if (fade[NOVA] > 0) drawNova(t, dt, fade[NOVA] * clamp01(level.core)); else novaAge = -1;
       if (fade[FIREFLIES] > 0) drawFireflies(t, dt, fade[FIREFLIES] * clamp01(level.core)); else swarmAge = -1;
-      if (fade[EYES] > 0) drawEyes(dt, fade[EYES] * clamp01(level.core)); else eyesAge = -1;
+      if (fade[EYES] > 0) drawEyes(t, dt, fade[EYES] * clamp01(level.core)); else eyesAge = -1;
       if (fade[HYPERSPACE] > 0) drawHyperspace(dt, fade[HYPERSPACE] * clamp01(level.core)); else jumpAt = -1;
       if (fade[AQUARIUM] > 0) drawAquarium(t, dt, fade[AQUARIUM] * clamp01(level.core)); else swimming = false;
       ants.step(dt);  // they never stop
@@ -908,7 +908,9 @@ class Difuse {
   enum Mood { CALM, HAPPY, CURIOUS, SLEEPY, SURPRISED, MOODS };
   float eyesAge = -1, lookX = 0, lookY = 0, goalX = 0, goalY = 0, lookIn = 0, blinkIn = 0, blinkAge = 9, moodIn = 0, feel[MOODS] = {};
   int mood = CALM;
-  void drawEyes(float dt, float f) {
+  struct Look { float x = 0, y = 0, open = 1, happy = 0, sad = 0, curious = 0, sleepy = 0, surprised = 0, hop = 0, mad = 0, wink = 0, shake = 0; };
+
+  void drawEyes(double t, float dt, float f) {
     if (eyesAge < 0) { lookX = lookY = goalX = goalY = 0; lookIn = 1.6f; blinkIn = 1.1f; blinkAge = 9; mood = CALM; moodIn = 7; memset(feel, 0, sizeof feel); eyesAge = 0; }
     eyesAge += dt;
     if ((lookIn -= dt) <= 0) {  // pick a new spot, often back at you
@@ -931,10 +933,49 @@ class Difuse {
     Look l;
     l.x = lookX; l.y = lookY; l.happy = feel[HAPPY]; l.curious = feel[CURIOUS] * (goalX < 0 ? -1 : 1); l.sleepy = feel[SLEEPY]; l.surprised = feel[SURPRISED];
     l.open = (blinkAge < 0.09f ? 1 - blinkAge / 0.09f : ease((blinkAge - 0.12f) / 0.16f)) * ease((eyesAge - 0.4f) / 0.5f);
-    paintEyes(l, f);
+    tired = clamp01(tired + (night ? dt : -dt) / 2);
+    if (tired <= 0) { paintEyes(l, f); return; }
+    Look z = sleepyLook(t, dt);  // night mode: each character gets sleepy in its own way
+    float a = ease(tired), b = 1 - a;
+    float *x = &l.x, *y = &z.x;
+    for (size_t k = 0; k < sizeof(Look) / sizeof(float); k++) x[k] = x[k] * b + y[k] * a;
+    paintEyes(l, f * (b + a * sleepyGlow));
+    if (nap > 0.8f && eyeKind != ROBOT) drawZs(napAge, f * a * (nap * 5 - 4) * 0.9f);
   }
 
-  struct Look { float x = 0, y = 0, open = 1, happy = 0, sad = 0, curious = 0, sleepy = 0, surprised = 0, hop = 0, mad = 0, wink = 0, shake = 0; };
+  // How each character spends the night. They nod off, sleep for a while, and half wake up.
+  float tired = 0, nap = 0, napAge = 0, napLeft = 6, sleepyGlow = 1, twitch = 0;
+  bool napping = false;
+  Look sleepyLook(double t, float dt) {
+    struct Habit { float open, awake, asleep; };  // how open the eyes get, and about how long each part lasts, in seconds
+    static const Habit HABITS[EYE_KINDS] = {{0.45f, 8, 22}, {0.55f, 9, 18}, {0.5f, 5, 34}, {0.5f, 9, 20}, {0.6f, 12, 11}, {0.5f, 3, 45}};
+    const Habit& h = HABITS[eyeKind];
+    if ((napLeft -= dt) <= 0) { napping = !napping; napLeft = (napping ? h.asleep : h.awake) * (0.7f + 0.6f * roll()); napAge = 0; }
+    napAge += dt;
+    nap = clamp01(nap + (napping ? dt / 2.2f : -dt / (eyeKind == ANGRY ? 0.12f : 0.9f)));  // Angry snaps awake
+    float shut = ease(nap), breath = sinf((float)fmod(t * 1.35, 2 * M_PI));
+    float nod = napping ? 0 : (float)fmod(napAge, 3.6) / 3.6f, droop = nod < 0.85f ? nod * nod : 0.72f * (1 - (nod - 0.85f) / 0.15f);  // lids sink, then jerk back up
+    Look l;
+    l.x = 0.4f * sinf((float)fmod(t * 0.45, 2 * M_PI)) * (1 - shut);
+    l.y = 0.25f + 0.45f * droop + 0.3f * shut;
+    l.open = h.open * (1 - 0.75f * droop) * (1 - shut);
+    l.hop = 0.45f * breath * shut + 0.6f * droop;
+    sleepyGlow = 1 + 0.35f * shut;  // night mode dims already, and thin closed lids need a little more to show
+    if (eyeKind == ROBOT) sleepyGlow = 1 + shut * (0.25f + 0.3f * breath);        // powers down, and pulses on standby
+    if (eyeKind == ROUND) l.y -= 1.1f * droop * (1 - shut);                           // its eyes roll up as it loses the fight
+    if (eyeKind == CAT) { l.happy = shut; l.open = l.open * (1 - shut) + 0.85f * shut; l.y = 0.25f + 1.35f * shut; }  // two content little curves
+    if (eyeKind == CYCLOPS && shut > 0.9f) {                                          // dreaming: the lid flutters now and then
+      float d = (float)fmod(napAge, 6.5);
+      if (d < 0.9f) { l.open = 0.09f + 0.07f * sinf(d * 34); l.x = 0.8f * sinf(d * 9); }
+    }
+    if (eyeKind == ANGRY) {                                                           // was not asleep. Who said that?
+      float s = napping ? 9 : napAge, glare = ease(s / 0.08f) * (1 - ease((s - 1.6f) / 1.2f));
+      l.open = l.open * (1 - glare) + 1.05f * glare; l.mad = glare; l.shake = 0.3f * glare * sinf((float)fmod(t * 34, 2 * M_PI)) * clamp01(1 - s); l.y *= 1 - glare; sleepyGlow = sleepyGlow * (1 - glare) + glare;
+    }
+    if (eyeKind == DROWSY) l.sad = 0.35f * (1 - shut);
+    return l;
+  }
+
 
   // Draws the chosen pair of eyes. x and y are where they look, from -1 to 1.
   void paintEyes(const Look& l, float f, float size = 1) {
@@ -980,6 +1021,16 @@ class Difuse {
     }
   }
   static float blinkEvery(double t, float every) { float b = (float)fmod(t, every); return b < 0.09f ? 1 - b / 0.09f : ease((b - 0.12f) / 0.16f); }
+
+  void drawZs(float s, float f) {  // Z's drift up
+    float p = s * 0.6f, rise = p - floorf(p), v = f * sinf(rise * (float)M_PI) * 0.9f, z = 1.2f + 1.2f * rise, x0 = 9 + 3.2f * rise + 0.5f * sinf(rise * 9), y0 = 6.5f - 5.2f * rise;
+    for (int i = 0; i < PIXELS && v > 0; i++) {
+      float x = i % N - x0, y = i / N - y0;
+      if (fabsf(x) > z + 0.5f || fabsf(y) > z + 0.5f) continue;
+      float line = fmaxf(clamp01(1 - fabsf(fabsf(y) - z)), clamp01(1 - fabsf(x + y) * 0.75f));
+      add(i, v * line * 0.5f, v * line * 0.5f, v * line);
+    }
+  }
 
   // Little lights that pop up around happy eyes
   void sparkle(float s, float f) {
@@ -1094,15 +1145,7 @@ class Difuse {
       l.x = 0.25f; l.curious = -0.6f * l.wink;
     } else if (acting == ZZZ) {
       l.open = 1 - ease(s / 1.2f); l.y = 0.5f; l.hop = 1 + 0.4f * sinf(s * 1.6f);
-      if (s > 1) {  // Z's drift up
-        float p = (s - 1) * 0.6f, rise = p - floorf(p), v = f * sinf(rise * (float)M_PI) * 0.9f, z = 1.2f + 1.2f * rise, x0 = 9 + 3.2f * rise + 0.5f * sinf(rise * 9), y0 = 6.5f - 5.2f * rise;
-        for (int i = 0; i < PIXELS && v > 0; i++) {
-          float x = i % N - x0, y = i / N - y0;
-          if (fabsf(x) > z + 0.5f || fabsf(y) > z + 0.5f) continue;
-          float line = fmaxf(clamp01(1 - fabsf(fabsf(y) - z)), clamp01(1 - fabsf(x + y) * 0.75f));
-          add(i, v * line * 0.5f, v * line * 0.5f, v * line);
-        }
-      }
+      if (s > 1) drawZs(s - 1, f);
     } else {
       l.sad = ease(s / 0.4f);
       l.y = 0.75f * ease(s / 0.6f);

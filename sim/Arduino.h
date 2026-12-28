@@ -18,6 +18,7 @@ String&operator+=(const String&o){s+=o.s;return*this;}String&operator+=(const ch
 inline String operator+(const String&a,const String&b){return String(a.s+b.s);}inline String operator+(const char*a,const String&b){return String(a+b.s);}inline String operator+(const String&a,const char*b){return String(a.s+b);}
 struct Ser{void begin(int){}void println(const String&s=""){puts(s.c_str());fflush(stdout);}void print(const String&s){printf("%s",s.c_str());}};inline Ser Serial;
 inline int64_t esp_timer_get_time(){static auto t0=std::chrono::steady_clock::now();return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-t0).count();}
+inline uint32_t millis(){return esp_timer_get_time()/1000;}
 inline void delay(int ms){std::this_thread::sleep_for(std::chrono::milliseconds(ms));}
 inline uint32_t touchRead(int){FILE*f=fopen("/tmp/touch","r");if(f){fclose(f);return 52000;}return 27000+rand()%400;}
 inline void neopixelWrite(int,int,int,int){}inline void configTzTime(const char*z,const char*,const char*){setenv("TZ",z,1);}
@@ -70,3 +71,5 @@ inline int simNow(timeval*v,void*){gettimeofday(v,nullptr);static long off=geten
 #define RISING    0x01
 #define SERIAL  0x0
 #define TWO_PI     6.283185307179586476925286766559
+
+inline int xTaskCreatePinnedToCore(void(*f)(void*),const char*,int,void*p,int,void*,int){std::thread(f,p).detach();return 1;}

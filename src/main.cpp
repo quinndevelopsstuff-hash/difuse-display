@@ -1,8 +1,8 @@
-// Difuse, version 0.20: a 16x16 desk light with 27 displays, including robot eyes, an ant farm and your own drawing, photos and text, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Difuse: a 16x16 desk light with 27 displays, including robot eyes, an ant farm and your own drawing, photos and text, four games, a focus timer and night mode, on the LED panel, with a local web page.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
-#include <HomeSpan.h>
-#include <SpanRollback.h>  // a WiFi update has to prove itself, or the board goes back to the last good one
+#include <ArduinoOTA.h>
+#include <ESPmDNS.h>
 #include <Preferences.h>
 #include <WiFi.h>
 #include <atomic>
@@ -28,9 +28,8 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.34";
+const char* VERSION_NAME = "0.35";
 
-constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
 constexpr int BOARD_LED = 21;   // built-in color LED
@@ -84,47 +83,11 @@ double seconds() { return esp_timer_get_time() / 1e6; }
 struct Command { char what; int value; };
 QueueHandle_t commands;
 
-// ---------- Apple Home ----------
-// HomeSpan runs in its own task. Changes from Home go through the same queue as the page's buttons.
-std::atomic<int> nowOn{1}, nowBright{70}, nowHue{207}, nowSat{100};  // what Difuse is really doing
-
-struct HomeLight : Service::LightBulb {
-  SpanCharacteristic *power, *level, *hue, *sat;
-  uint32_t fromHome = 0, toHome = 0;
-
-  HomeLight() : Service::LightBulb() {
-    power = new Characteristic::On(true);
-    level = new Characteristic::Brightness(nowBright.load());
-    level->setRange(5, 100, 1);
-    hue = new Characteristic::Hue(nowHue.load());
-    sat = new Characteristic::Saturation(nowSat.load());
-  }
-
-  void tell(char what, int value) { Command c = {what, value}; xQueueSend(commands, &c, 0); }
-
-  boolean update() override {  // someone used the Home app or Siri
-    fromHome = millis();
-    if (hue->updated()) tell('h', lroundf(hue->getNewVal<float>()));
-    if (sat->updated()) tell('s', lroundf(sat->getNewVal<float>()));
-    if (level->updated()) tell('b', level->getNewVal());
-    if (power->updated()) tell('o', power->getNewVal());
-    return true;
-  }
-
-  void loop() override {  // someone used the page, so tell Home
-    if (millis() - fromHome < 1500 || millis() - toHome < 500) return;
-    toHome = millis();
-    if (power->getVal() != nowOn) power->setVal(nowOn.load());
-    if (level->getVal() != nowBright) level->setVal(nowBright.load());
-    if (lroundf(hue->getVal<float>()) != nowHue) hue->setVal((float)nowHue.load());
-    if (lroundf(sat->getVal<float>()) != nowSat) sat->setVal((float)nowSat.load());
-  }
-};
-
+// ---------- WiFi and updates ----------
 // While an update comes in, the radio should do nothing else
 std::atomic<uint32_t> updateMoved{0};  // when the update last got further
 std::atomic<int> updateDone{0};        // out of 1000
-void onHomeStatus(HS_STATUS status) { if (status == HS_OTA_STARTED) { updateDone = 0; updateMoved = millis() | 1; } }
+std::atomic<bool> updatesReady{false};
 bool updating() { uint32_t at = updateMoved; return at && millis() - at < 20000; }
 float updateBright() { return fmaxf(0.3f, difuse.night ? fminf(difuse.brightness, difuse.nightBrightness) : difuse.brightness); }
 
@@ -142,19 +105,59 @@ void onUpdateMoved(size_t got, size_t size) {
   panel.showNow(picture);
 }
 
-void startHome() {
-  homeSpan.enableOTA(OTA_HASH);  // WiFi updates, with a password. The board only knows its hash.
-  homeSpan.setStatusCallback(onHomeStatus);
+// A new version is on trial until loop() says it works. Without this, the board would trust it right away.
+extern "C" bool verifyRollbackLater() { return true; }
+
+// Versions up to 0.34 used HomeSpan for Apple Home, and it turns away any update without its mark in this spot.
+// This lets those versions install this one over WiFi.
+extern "C" const __attribute__((section(".rodata_custom_desc"), used)) struct { char mark[32]; uint8_t spare[224]; } updateMark = {"HomeSpanMagicCookie##2022", {0}};
+
+void joinWifi() {
+  WiFi.setHostname(HOSTNAME);
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);  // with more than one router or extender, take the strongest
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+  WiFi.begin(WIFI_NAME, WIFI_PASSWORD);
+  WiFi.setSleep(false);  // smoother page
+}
+
+void startUpdates() {
+  asm volatile("" : : "r"(&updateMark));  // or the linker would drop the mark, since nothing reads it
+  // setup.sh writes the hash as 0x and 64 digits. Without a good hash there are no WiFi updates, rather than open ones.
+  static const char hash[] = OTA_HASH;
+  if (strlen(hash) != 66 || strncmp(hash, "0x", 2) || strspn(hash + 2, "0123456789abcdef") != 64) { Serial.println("No update password, so no WiFi updates"); return; }
+  ArduinoOTA.setHostname(HOSTNAME);
+  ArduinoOTA.setMdnsEnabled(false);  // the name is announced below, along with the page
+  ArduinoOTA.setPasswordHash(hash + 2);
+  ArduinoOTA.onStart([] { updateDone = 0; updateMoved = millis() | 1; });
+  ArduinoOTA.onError([](ota_error_t) { updateMoved = 0; });  // back to the display right away
   Update.onProgress(onUpdateMoved);
-  homeSpan.setSketchVersion(VERSION_NAME);
-  homeSpan.setPortNum(HOME_PORT);
-  homeSpan.setHostNameSuffix("");  // plain difuse.local
-  homeSpan.setWifiCredentials(WIFI_NAME, WIFI_PASSWORD);  // HomeSpan joins the WiFi, and rejoins if it drops
-  homeSpan.begin(Category::Lighting, "Difuse", HOSTNAME, "Difuse");
-  new SpanAccessory();
-  new Service::AccessoryInformation();
-  new Characteristic::Identify();
-  new HomeLight();
+  ArduinoOTA.begin();
+  updatesReady = true;
+}
+
+// Keeps Difuse on the WiFi and listens for updates, apart from the drawing so neither holds up the other
+void networkTask(void*) {
+  uint32_t triedAt = millis();
+  bool announced = false;
+  for (;;) {
+    if (WiFi.status() == WL_CONNECTED) {
+      triedAt = millis();
+      if (!announced) {
+        announced = MDNS.begin(HOSTNAME);  // difuse.local
+        if (announced) MDNS.addService("http", "tcp", 80);
+        if (!updatesReady) startUpdates();
+      }
+    } else if (millis() - triedAt > 30000) {  // the WiFi usually comes back by itself. When it doesn't, start over.
+      triedAt = millis();
+      WiFi.disconnect();
+      delay(200);
+      joinWifi();
+    }
+    if (updatesReady) ArduinoOTA.handle();
+    delay(20);
+  }
 }
 
 // ---------- nearby networks ----------
@@ -619,12 +622,9 @@ void setup() {
   lock = xSemaphoreCreateMutex();
   commands = xQueueCreate(16, sizeof(Command));
   prefs.begin("reactor");  // the old name. Changing it would lose the saved settings.
-  nowBright = prefs.getInt("bright", 70);
-  nowHue = prefs.getInt("hue", 207);
-  nowSat = prefs.getInt("sat", 100);
-  difuse.brightness = nowBright / 100.0f;
-  difuse.hue = nowHue;
-  difuse.saturation = nowSat;
+  difuse.brightness = prefs.getInt("bright", 70) / 100.0f;
+  difuse.hue = prefs.getInt("hue", 207);
+  difuse.saturation = prefs.getInt("sat", 100);
   latitude = prefs.getFloat("lat", latitude);
   longitude = prefs.getFloat("lon", longitude);
   nightMode = prefs.getInt("night", 0);
@@ -662,15 +662,14 @@ void setup() {
   panelFound = panel.begin(PANEL_PIN);
   if (!panelFound) Serial.println("Could not start the LED panel driver");
 
-  startHome();
-  WiFi.setSleep(false);  // smoother page
+  joinWifi();
   configTzTime(TIME_ZONE, "pool.ntp.org", "time.nist.gov");
   startServer();
   difuse.shuffle(esp_random());
   loadAnts();
   difuse.setPeeks(peek);
   difuse.wake(seconds());
-  homeSpan.autoPoll();
+  xTaskCreatePinnedToCore(networkTask, "network", 10240, nullptr, 1, nullptr, 0);
 }
 
 void loop() {
@@ -777,12 +776,8 @@ void loop() {
   else if (!onlineAt) onlineAt = t;
   if (pageOpened && !met) { met = true; prefs.putInt("met", 1); }
   difuse.greeting = (!met && onlineAt && t < 600) || t < addressUntil;
-  nowOn = difuse.mode() == BOOTING || difuse.mode() == RUNNING;
-  nowBright = lroundf(difuse.brightness * 100);
-  nowHue = difuse.hue;
-  nowSat = difuse.saturation;
   if (saveAt && t > saveAt) {
-    prefs.putInt("bright", nowBright); prefs.putInt("hue", nowHue); prefs.putInt("sat", nowSat);
+    prefs.putInt("bright", lroundf(difuse.brightness * 100)); prefs.putInt("hue", difuse.hue); prefs.putInt("sat", difuse.saturation);
     saveAt = 0;
   }
 
@@ -794,8 +789,8 @@ void loop() {
 
   // Keep this version once it has run for 20 seconds and is on WiFi, so it can always be updated again.
   // If it crashes or gets unplugged before that, the board starts the previous version.
-  if (!proven && t > 20 && WiFi.status() == WL_CONNECTED) {
-    homeSpan.markSketchOK();
+  if (!proven && t > 20 && updatesReady) {
+    esp_ota_mark_app_valid_cancel_rollback();
     proven = true;
     Serial.println("This version works. Keeping it.");
   }
