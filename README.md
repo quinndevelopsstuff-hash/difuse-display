@@ -40,6 +40,10 @@ The buttons under the brightness slider send a feeling, like love, mad, dizzy or
 
 In Displays, tap Games. Stacker and Blocks run on Difuse itself, with your phone as the controller. Color memory, Flood, Color match and Lights out are there too. Ask Difuse answers yes or no questions.
 
+## Hyperspace and Aquarium
+
+The LEDs sit 0.4 inches behind the front, and these two play with that. Near things are bright, sharp and quick. Far ones are dim, soft and slow.
+
 ## Updating
 
 While an update comes in over WiFi, two eyes watch a bar fill up, then smile. The new version starts a moment later.

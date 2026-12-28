@@ -1,4 +1,4 @@
-// Difuse, version 0.20: a 16x16 desk light with 22 displays, including robot eyes and your own drawing, photos and text, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
+// Difuse, version 0.20: a 16x16 desk light with 24 displays, including robot eyes, an aquarium and your own drawing, photos and text, four games, a focus timer and night mode, on the LED panel, a local web page and in Apple Home.
 // The panel starts switched off. The page draws the exact pixels it gets.
 #include <Arduino.h>
 #include <HomeSpan.h>
@@ -27,7 +27,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.25";
+const char* VERSION_NAME = "0.26";
 
 constexpr int HOME_PORT = 1201;  // Apple Home talks here, so the page can keep the usual port 80
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -330,7 +330,7 @@ esp_err_t takePlace(httpd_req_t* r) {  // POST /place?lat=40&lon=-90
   return httpd_resp_send(r, "ok", 2);
 }
 esp_err_t takeCycle(httpd_req_t* r) {  // POST /cycle?v=0.1.60-1.0.15
-  char query[240], v[220];
+  char query[360], v[300];
   Cycle c;
   if (httpd_req_get_url_query_str(r, query, sizeof query) != ESP_OK || httpd_query_key_value(query, "v", v, sizeof v) != ESP_OK || !c.read(v))
     return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Bad cycle");
@@ -476,7 +476,7 @@ void shareStatus(bool timeKnown) {
   j += ",\"channel\":" + String(WiFi.channel()) + ",\"rssi\":" + String(WiFi.RSSI());
   j += ",\"version\":" + quoted(VERSION_NAME) + ",\"slot\":" + quoted(esp_ota_get_running_partition()->label);
   j += ",\"up\":" + String((int)seconds()) + ",\"proven\":" + String(proven ? "true" : "false");
-  char cycle[220];
+  char cycle[300];
   difuse.cycle.write(cycle, sizeof cycle);
   j += ",\"cycle\":\"" + String(cycle) + "\",\"follow\":" + String(difuse.followColor ? "true" : "false");
   j += ",\"timer\":" + String((int)ceilf(difuse.timerLeft(seconds()))) + ",\"timerShown\":" + String(difuse.showingTimer() ? 1 : 0);
@@ -684,7 +684,7 @@ void loop() {
   if (wrote) { useText(); textSent = false; }
   xSemaphoreGive(lock);
   if (changed) {
-    char text[220];
+    char text[300];
     difuse.cycle.write(text, sizeof text);
     prefs.putString("cycle", text);
   }

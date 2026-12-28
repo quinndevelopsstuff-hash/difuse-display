@@ -10,7 +10,7 @@ constexpr int N = 16, PIXELS = N * N, SLOTS = 8;
 constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps, so the panel stays under 1
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, DISPLAYS };
 constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
 enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE, STACKER, BLOCKS };
 enum EyeKind { ROBOT, ROUND, CAT, CYCLOPS, ANGRY, DROWSY, EYE_KINDS };
@@ -23,7 +23,7 @@ struct Cycle {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, true, 15}, {LAVA, true, 30}, {RAIN, true, 30},
     {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30},
     {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30},
-    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}};
+    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -296,6 +296,8 @@ class Difuse {
       if (fade[NOVA] > 0) drawNova(t, dt, fade[NOVA] * clamp01(level.core)); else novaAge = -1;
       if (fade[FIREFLIES] > 0) drawFireflies(t, dt, fade[FIREFLIES] * clamp01(level.core)); else swarmAge = -1;
       if (fade[EYES] > 0) drawEyes(dt, fade[EYES] * clamp01(level.core)); else eyesAge = -1;
+      if (fade[HYPERSPACE] > 0) drawHyperspace(dt, fade[HYPERSPACE] * clamp01(level.core)); else jumpAt = -1;
+      if (fade[AQUARIUM] > 0) drawAquarium(t, dt, fade[AQUARIUM] * clamp01(level.core)); else swimming = false;
       if (fade[SAND] > 0) drawSand(t, dt, fade[SAND] * clamp01(level.core));
       if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));
     }
@@ -1084,6 +1086,115 @@ class Difuse {
       for (float& v : rgb[i]) v *= 1 - dark;
     }
     paintEyes(l, f);
+  }
+
+  // Hyperspace: drifting stars, then a jump. Close stars are bright and quick, far ones dim and slow.
+  static constexpr int STARS = 22;
+  struct Star { float angle, off, z; } stars[STARS];
+  float jumpAt = -1;  // seconds into the trip, below 0 before it starts
+  void newStar(Star& k, float z) { k.angle = roll() * 2 * (float)M_PI; k.off = 0.7f + 2.6f * roll(); k.z = z; }
+  void drawHyperspace(float dt, float f) {
+    if (jumpAt < 0) { for (auto& k : stars) newStar(k, 0.1f + 0.9f * roll()); jumpAt = 0; }
+    jumpAt += dt;
+    if (jumpAt > 20) jumpAt = 0;
+    float s = jumpAt, wind = ease((s - 8) / 2.2f) * (1 - ease((s - 10.2f) / 0.1f));     // the stars stretch before the jump
+    float jump = ease((s - 10.2f) / 0.25f) * (1 - ease((s - 16.4f) / 0.5f)), speed = 0.16f - 0.13f * wind + 1.5f * jump;
+    float flash = s > 10.2f ? expf(-(s - 10.2f) * 4) : 0, out = s > 16.6f ? expf(-(s - 16.6f) * 5) : 0;
+    for (int i = 0; i < PIXELS; i++) {
+      float d = radius[i], swirl = 0.5f + 0.5f * sinf(angle[i] * 2 * (float)M_PI * 3 + d * 0.5f - s * 5);
+      float haze = jump * (0.02f + 0.13f * swirl * clamp01(d / 7)), heart = jump * 0.4f * expf(-d * d / 2.5f) + 0.5f * flash * expf(-d * d / 60) + 0.3f * out * expf(-d * d / 30);
+      add(i, f * heart * 0.8f, f * heart * 0.8f, f * (haze + heart));
+    }
+    for (auto& k : stars) {
+      k.z -= speed * dt * (0.4f + k.z);
+      if (k.z < 0.03f || k.off / k.z > 13) newStar(k, 0.85f + 0.15f * roll());
+      float far = k.z + 0.02f + 0.55f * wind * k.z + 0.35f * jump, r1 = k.off / k.z, r0 = k.off / far, near = clamp01(1.15f - k.z);
+      float c = cosf(k.angle), n = sinf(k.angle), v = f * (0.02f + 0.05f * wind + 0.10f * jump + 1.05f * near * near * near) * ease((1 - k.z) * 8);
+      int steps = std::min(14, 1 + (int)((r1 - r0) / 0.7f));
+      for (int i = 0; i < steps; i++) {
+        float p = steps == 1 ? 1 : i / (steps - 1.0f), r = r0 + (r1 - r0) * p, x = 7.5f + c * r, y = 7.5f + n * r, b = v * (0.15f + 0.85f * p * p), white = 0.75f - 0.45f * jump;
+        tintDot(x, y, b * white, b * white, b);
+        if (k.z < 0.22f && i == steps - 1) tintDot(x + 0.7f * c, y + 0.7f * n, b * white, b * white, b);  // the nearest ones are bigger
+      }
+    }
+  }
+  // Like dot, in the chosen color
+  void tintDot(float x, float y, float r, float g, float b) {
+    int ix = (int)floorf(x), iy = (int)floorf(y);
+    float fx = x - ix, fy = y - iy;
+    for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+      int px = ix + i, py = iy + j;
+      if (px < 0 || px >= N || py < 0 || py >= N) continue;
+      float w = (i ? fx : 1 - fx) * (j ? fy : 1 - fy);
+      add(py * N + px, r * w, g * w, b * w);
+    }
+  }
+
+  // Aquarium: small bright fish by the glass, dim soft shapes far behind them
+  static constexpr int FISH = 7;
+  struct Fish { float x, y, way, speed, near, phase; int paint; } fish[FISH];
+  bool swimming = false;
+  float tank[PIXELS][3];
+  void newFish(int n, bool anywhere) {
+    static const float NEAR[FISH] = {0, 0.1f, 0.2f, 0.3f, 0.5f, 0.9f, 1};
+    Fish& k = fish[n];
+    k.near = NEAR[n];
+    k.way = roll() < 0.5f ? -1 : 1;
+    k.speed = (0.5f + 1.7f * k.near) * (0.75f + 0.5f * roll());
+    k.y = 2.5f + 9.5f * roll();
+    k.phase = roll() * 7;
+    k.paint = (int)(roll() * 4.99f);
+    if (n >= FISH - 2) {  // the two by the glass keep apart, in different colors
+      k.y = n == FISH - 1 ? 3 + 3 * roll() : 8.5f + 3 * roll();
+      if (k.paint == fish[n == FISH - 1 ? n - 1 : n + 1].paint) k.paint = (k.paint + 1) % 5;
+    }
+    float edge = n < 2 ? 7 : 4;
+    k.x = anywhere ? roll() * N : k.way > 0 ? -edge - 5 * roll() : N + edge + 5 * roll();
+  }
+  void drawAquarium(double t, float dt, float f) {
+    if (!swimming) { for (int n = 0; n < FISH; n++) newFish(n, true); swimming = true; }
+    for (int i = 0; i < PIXELS; i++) {  // water, lighter at the top, with light slanting down
+      float x = i % N, y = i / N, deep = y / 15, ray = 0.5f + 0.5f * wave(t, 0.35, x * 0.55f + y * 0.28f) * wave(t, 0.23, 1 - x * 0.31f - y * 0.15f);
+      float light = (1 - deep) * (1 - deep);
+      tank[i][0] = 0.004f; tank[i][1] = 0.006f + 0.075f * light * (0.3f + ray); tank[i][2] = 0.03f + 0.13f * light * (0.4f + 0.9f * ray);
+    }
+    auto over = [&](int i, float r, float g, float b, float c) { float* p = tank[i]; p[0] += (r - p[0]) * c; p[1] += (g - p[1]) * c; p[2] += (b - p[2]) * c; };
+    static const float PAINT[5][3] = {{1, 0.2f, 0.01f}, {1, 0.55f, 0.02f}, {1, 0.06f, 0.22f}, {0.1f, 0.85f, 0.3f}, {0.75f, 0.8f, 0.9f}};
+    for (int n = 0; n < FISH; n++) {  // from the back to the glass
+      Fish& k = fish[n];
+      k.x += k.way * k.speed * dt * (1 + 0.35f * wave(t, 0.9, k.phase));
+      bool giant = n < 2;
+      if (k.way > 0 ? k.x > N + (giant ? 8 : 5) : k.x < -(giant ? 8 : 5)) newFish(n, false);
+      if (n == 2) for (int w = 0; w < 4; w++) for (int y = 7; y < N; y++) {  // weeds stand between the big ones and the rest
+        static const float AT[4] = {1.2f, 3.4f, 12.2f, 14.6f}, HIGH[4] = {7, 4.5f, 5.5f, 8};
+        float up = 15.5f - y, at = AT[w] + 0.13f * up * wave(t, 0.8, w * 1.7 - up * 0.35);
+        for (int x = 0; x < N; x++) {
+          float c = clamp01(1.1f - fabsf(x - at)) * clamp01(HIGH[w] - up);
+          if (c > 0) over(y * N + x, 0.004f, 0.05f + 0.009f * up, 0.025f, c * 0.8f);
+        }
+      }
+      float size = giant ? 4.6f - n : 0.9f + 1.7f * k.near, high = size * (giant ? 0.42f : 0.58f), soft = giant ? 2.2f : 1.4f - 0.6f * k.near, shown = giant ? 0.5f : 0.4f + 0.6f * k.near;
+      float y0 = k.y + 0.7f * wave(t, 0.5, k.phase), wag = wave(t, giant ? 1.6 : 6 + 3 * k.speed, k.phase);
+      const float* p = PAINT[k.paint];
+      float far = 1 - k.near;  // far fish fade into the water's blue
+      float r = giant ? 0.006f : p[0] * (1 - 0.85f * far), g = giant ? 0.045f + 0.015f * n : p[1] * (1 - 0.6f * far) + 0.06f * far, b = giant ? 0.12f : p[2] * (1 - 0.5f * far) + 0.14f * far;
+      for (int i = 0; i < PIXELS; i++) {
+        float dx = (i % N - k.x) * k.way, dy = i / N - y0;  // dx runs toward the nose
+        if (fabsf(dy) > high + 3 || dx > size + 3 || dx < -size * 2.2f - 3) continue;
+        float body = clamp01(0.5f + (1 - hypotf(dx / size, dy / high)) * high / soft);
+        float back = (-dx - size * 0.9f) / size;  // 0 where the tail joins, 1 at its tips
+        float swing = dy - wag * 0.4f * size * clamp01(back), fork = clamp01(0.5f + (fabsf(swing) - (back - 0.75f) * 3 * high) / soft);
+        float tail = clamp01(0.5f + (high * (0.12f + 1.05f * back) - fabsf(swing)) / soft) * clamp01(0.7f + back * size) * clamp01(0.5f + (1 - back) * size) * fork;
+        float c = fmaxf(body, tail * 0.75f) * shown;
+        if (c > 0) over(i, r, g, b, c);
+        if (k.near > 0.8f) { float e = hypotf(dx - size * 0.45f, dy + high * 0.15f); if (e < 1) over(i, 0, 0, 0.01f, clamp01(1.1f - e) * 0.9f); }  // an eye, on the near ones
+      }
+    }
+    for (int i = 0; i < PIXELS; i++) addPlain(i, f * tank[i][0], f * tank[i][1], f * tank[i][2]);
+    for (int n = 0; n < 5; n++) {  // bubbles speed up as they rise
+      float p = (float)fmod(t * 0.17 + n * 0.23, 1), v = f * 0.45f * clamp01(p * 6) * clamp01((1 - p) * 8);
+      dot(3.2f + (n % 2) * 8.6f + 0.5f * sinf(p * 15 + n), 15 - 15 * p * (0.6f + 0.4f * p), v * 0.45f, v * 0.8f, v);
+    }
   }
 
   void drawFireflies(double t, float dt, float f) {
