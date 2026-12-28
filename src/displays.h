@@ -12,7 +12,10 @@ constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the
 
 enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, ANT_FARM, CITY, SCUFFLE, FLOOD, LIGHTNING, CANDLE, DISPLAYS };
 // The Ambiance page's sliders, each 0 to 100. The page and the saved settings go by these numbers.
-enum Tune { STORM_OFTEN, STORM_FLASH, STORM_RAIN, STORM_FAR, CANDLE_FLICKER, CANDLE_SIZE, CANDLE_GLOW, CANDLE_COUNT, FIRE_SIZE, FIRE_SPEED, FIRE_SPARKS, FLY_COUNT, FLY_PACE, FLY_SYNC, TUNES };
+enum Tune { STORM_OFTEN, STORM_FLASH, STORM_RAIN, STORM_FAR, CANDLE_FLICKER, CANDLE_SIZE, CANDLE_GLOW, CANDLE_COUNT, FIRE_SIZE, FIRE_SPEED, FIRE_SPARKS, FLY_COUNT, FLY_PACE, FLY_SYNC,
+  STORM_SHOW,    // 100 is a storm to look at, 0 is only the light it throws through a window
+  STORM_RANDOM,  // which of the four storm sliders change by themselves, one bit each
+  TUNES };
 constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
 enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE, STACKER, BLOCKS };
 enum EyeKind { ROBOT, ROUND, CAT, CYCLOPS, ANGRY, DROWSY, EYE_KINDS };
@@ -159,7 +162,8 @@ class Difuse {
   // The floodlight: one color, as bright as the power limit allows, day or night
   uint8_t flood[3] = {255, 255, 255};
   int warmth = 50;       // for white: 0 is cool, 100 is like a candle
-  uint8_t tune[TUNES] = {50, 70, 40, 30, 35, 50, 50, 0, 50, 50, 0, 55, 50, 50};
+  uint8_t tune[TUNES] = {50, 70, 40, 30, 35, 50, 50, 0, 50, 50, 0, 55, 50, 50, 100, 0};
+  bool stormOutside() const { return tune[STORM_SHOW] < 50; }
   void strike() { strikeNow = true; }
   static bool ambient(int d) { return d == LIGHTNING || d == CANDLE || d == FIRE || d == FIREFLIES; }
   float dusk = 1;        // goes to 0 as the ambiance timer runs out
@@ -311,7 +315,7 @@ class Difuse {
       if (fade[LIFE] > 0) drawLife(dt, fade[LIFE] * clamp01(level.core));
       if (fade[BLACK_HOLE] > 0) drawBlackHole(t, dt, fade[BLACK_HOLE] * clamp01(level.core));
       if (fade[FIREFLIES] > 0) drawFireflies(t, dt, fade[FIREFLIES] * clamp01(level.core)); else swarmAge = -1;
-      if (fade[LIGHTNING] > 0) drawStorm(t, dt, fade[LIGHTNING] * clamp01(level.core)); else { strikeIn = 1.5f; strikeNow = false; }
+      if (fade[LIGHTNING] > 0) drawStorm(t, dt, fade[LIGHTNING] * clamp01(level.core)); else { strikeIn = 1.5f; strikeNow = false; window = 0; }
       if (fade[CANDLE] > 0) drawCandle(t, dt, fade[CANDLE] * clamp01(level.core));
       if (fade[EYES] > 0) drawEyes(t, dt, fade[EYES] * clamp01(level.core)); else eyesAge = -1;
       if (fade[HYPERSPACE] > 0) drawHyperspace(dt, fade[HYPERSPACE] * clamp01(level.core)); else jumpAt = -1;
@@ -344,7 +348,7 @@ class Difuse {
     gameFade = clamp01(gameFade + (game != NO_GAME ? dt : -dt) / 0.5f);
     if (gameFade > 0) { cover(gameFade); bursts *= 1 - gameFade; drawGame(t, gameFade); }
     // Now and then the eyes pop up over something else. Not over words, the timer or a game, and never at night.
-    bool room = peeks && mode_ == RUNNING && current != EYES && current != TEXT && current != FLOOD && !timing && !night && !party && !greeting && game == NO_GAME && act == NO_ACT;
+    bool room = peeks && mode_ == RUNNING && current != EYES && current != TEXT && current != FLOOD && !(current == LIGHTNING && stormOutside()) && !timing && !night && !party && !greeting && game == NO_GAME && act == NO_ACT;
     if (room && (peekIn -= dt) <= 0) { react(PEEK, t); peekIn = nextPeek(); }
     if (act != NO_ACT && t - actAt > (act == CHEER ? 2.8 : act == DROOP ? 3.2 : act == PEEK ? 3.7 : act == ASK ? ASK_THINK + ASK_NOD + (answerFits ? 3.5 : (answer.columns + N) / ASK_PACE) : act == ZZZ ? 6 : 4.5)) act = NO_ACT;
     if (mode_ != RUNNING) act = NO_ACT;
@@ -357,7 +361,8 @@ class Difuse {
     if (bursts > 0) drawFireworks(dt, bursts);
     // Anything on top of the floodlight covers it, like the fireworks above
     float beam = mode_ == ASLEEP ? 0 : fade[FLOOD] * clamp01(level.core) * (1 - greetFade) * (1 - gameFade) * (1 - partyFade) * (actFade > 0 && acting != PEEK ? 1 - actFade : 1);
-    finish(beam);
+    float open = mode_ == ASLEEP ? 0 : (1 - greetFade) * (1 - gameFade) * (1 - partyFade) * (actFade > 0 && acting != PEEK ? 1 - actFade : 1);
+    finish(beam, fade[LIGHTNING] > 0 ? window * open : 0);
   }
 
  private:
@@ -660,8 +665,13 @@ class Difuse {
   float strikeIn = 1.5f, strikeAge = 99, strikeX = 8, strikeNear = 1, pulse[3] = {}, bolt[N] = {}, branch[N] = {}, rainClock = 0, cloudClock = 0;
   int branchFrom = 0;
   bool strikeNow = false;  // someone asked for one
+  // A storm slider, or a new surprise if it's set to random
+  float stormDial(int k) { return tune[STORM_RANDOM] >> k & 1 ? roll() : tune[k] / 100.0f; }
+  float strikeFlash = 0.7f, rainNow = -1, rainGoal = 0, rainFor = 0, scene = -1;
+  float window = 0, windowSide = 1;  // the light a storm outside throws in, from 0 to all that the power limit allows
   void newStrike() {
-    float far = tune[STORM_FAR] / 100.0f;
+    float far = stormDial(STORM_FAR);
+    strikeFlash = stormDial(STORM_FLASH); windowSide = roll() < 0.5f ? -1 : 1;
     strikeNear = clamp01(1 - far + 0.5f * (roll() - 0.5f));
     strikeAge = 0; strikeX = 2 + 12 * roll();
     pulse[0] = 1; pulse[1] = roll() < 0.75f ? 0.45f + 0.55f * roll() : 0; pulse[2] = pulse[1] > 0 && roll() < 0.45f ? 0.3f + 0.5f * roll() : 0;
@@ -680,12 +690,21 @@ class Difuse {
     strikeAge += dt; strikeIn -= dt;
     if ((strikeIn <= 0 || strikeNow) && strikeAge > STRIKE_REST) {
       newStrike(); strikeNow = false;
-      strikeIn = fmaxf(STRIKE_REST + 0.5f, 75 * powf(3.5f / 75, tune[STORM_OFTEN] / 100.0f) * (0.5f + roll()));  // about 75 seconds down to 3.5
+      strikeIn = fmaxf(STRIKE_REST + 0.5f, 75 * powf(3.5f / 75, stormDial(STORM_OFTEN)) * (0.5f + roll()));  // about 75 seconds down to 3.5
     }
     float hot = 0;
     for (int k = 0; k < 3; k++) { float s = strikeAge - k * 0.17f; if (s >= 0) hot += pulse[k] * expf(-s * 17); }
-    float after = strikeAge < 3 ? 0.22f * expf(-strikeAge * 3.2f) : 0, power = 0.12f + 0.88f * tune[STORM_FLASH] / 100.0f;
+    float to = stormOutside() ? 0 : 1;
+    scene = scene < 0 || f < 0.05f ? to : scene + fmaxf(-dt, fminf(dt, to - scene));
+    float after = strikeAge < 3 ? 0.22f * expf(-strikeAge * 3.2f) : 0, power = 0.12f + 0.88f * strikeFlash;
     float sky = fminf(1, hot + after) * power, seen = clamp01((strikeNear - 0.35f) * 4);  // far away, only the clouds light up
+    // From outside: the closer the strike, the brighter and sharper. Far ones only glow, and take their time.
+    float glow = 0, slow = 17 - 11 * (1 - strikeNear);
+    for (int k = 0; k < 3; k++) { float s = strikeAge - k * 0.17f; if (s >= 0) glow += pulse[k] * expf(-s * slow) * clamp01(s * 12 + strikeNear * 1.3f); }
+    glow = fminf(1, glow + after * 0.7f) * power * (0.22f + 0.78f * strikeNear);
+    window = strikeAge < 3 && glow > 0.004f ? f * (1 - scene) * glow : 0;
+    f *= scene;
+    if (f <= 0) return;
     for (int i = 0; i < PIXELS; i++) {
       float x = i % N, y = i / N, c = 0.6f * hills(x * 0.21f + cloudClock, y * 0.34f + 3) + 0.4f * hills(x * 0.5f - cloudClock * 1.6f + 60, y * 0.6f + 9);
       float cloud = c * clamp01(1.25f - y / 13), v = f * (0.012f + 0.075f * cloud);
@@ -693,8 +712,11 @@ class Difuse {
       float s = f * sky * (0.25f + 0.75f * strikeNear) * lit * (seen > 0.5f ? 0.05f + 0.30f * c * c : 0.15f + 0.75f * c);
       addPlain(i, v * 0.16f + s * 0.66f, v * 0.34f + s * 0.76f, v + s);
     }
-    if (tune[STORM_RAIN]) {
-      float wet = tune[STORM_RAIN] / 100.0f, drops = 2 + 20 * wet;
+    if (tune[STORM_RANDOM] >> STORM_RAIN & 1) { if ((rainFor -= dt) <= 0) { rainFor = 25 + 50 * roll(); rainGoal = fmaxf(0, roll() * 1.2f - 0.2f); } }  // it comes and goes
+    else { rainGoal = tune[STORM_RAIN] / 100.0f; rainFor = 0; }
+    rainNow = rainNow < 0 ? rainGoal : rainNow + (rainGoal - rainNow) * fminf(1, dt / (rainFor > 0 ? 6 : 0.5f));
+    if (rainNow > 0.01f) {
+      float wet = rainNow, drops = 22 * wet;
       rainClock = fmodf(rainClock + dt * (0.75f + 0.5f * wet), 4096);
       for (int n = 0; n < drops; n++) {
         float at = rainClock * (0.85f + 0.3f * hash(n, 7)) + hash(n, 3) * 9, fall = at - floorf(at), v = f * fminf(1, drops - n) * (0.05f + 0.07f * hash(n, 5) + 0.10f * sky);
@@ -1736,7 +1758,8 @@ class Difuse {
   }
 
   // Brightness, then the power limit, then whole numbers for the LEDs. The floodlight skips the first, but never the second.
-  void finish(float beam) {
+  // The storm outside follows the brightness slider, but not night mode, since a dark room is where it looks best.
+  void finish(float beam, float outside = 0) {
     float now = brightness + (fminf(brightness, nightBrightness) - brightness) * nightMix;
     now += (fmaxf(brightness, 0.8f) - now) * partyFade;  // New Year's is never dim
     float scale = now * now * dusk, sum = 0;
@@ -1747,10 +1770,19 @@ class Difuse {
       sum = 0;
       for (auto& p : rgb) for (int k = 0; k < 3; k++) { p[k] = fminf(1, p[k] + c[k] * beam * beam); sum += p[k]; }
     }
+    if (outside > 0) {
+      static const float SKY[3] = {0.80f, 1, 0.88f};  // 9000 K on this panel
+      float all = LED_AMP_LIMIT / (AMP_PER_CHANNEL * PIXELS * (SKY[0] + SKY[1] + SKY[2])), v = all * outside * brightness * brightness * dusk;
+      sum = 0;
+      for (int i = 0; i < PIXELS; i++) {
+        float side = 1 + 0.45f * windowSide * (i % N - 7.5f) / 7.5f;
+        for (int k = 0; k < 3; k++) { rgb[i][k] = fminf(1, rgb[i][k] + SKY[k] * v * side); sum += rgb[i][k]; }
+      }
+    }
     amps = sum * AMP_PER_CHANNEL;
     float cut = amps > LED_AMP_LIMIT ? LED_AMP_LIMIT / amps : 1;
     amps *= cut;
-    if (beam > 0) {
+    if (beam > 0 || outside > 0) {
       // With every LED on, the limit leaves only about 14 of 255 levels for white. Passing what rounding drops
       // on to the next LED keeps the color true and uses all the power there is.
       float left[3] = {};
