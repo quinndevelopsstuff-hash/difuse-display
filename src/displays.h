@@ -576,13 +576,15 @@ class Difuse {
     }
   }
 
-  // The line around the edge, filling up like a status bar, the same way as the restart ring. at goes from 0 to 60. Only the LED in
-  // front fades in. Everything behind it stays as bright as it got, so nothing jumps when the front moves on.
-  // before is whether there was a minute before this one. Its full line fades out while the new one starts.
+  // The line around the edge, filling up like a status bar. at goes from 0 to 60. With 60 LEDs, one of them has to finish every
+  // second, which looks like a tick however smoothly it fades. So the front is spread over 12 LEDs that all brighten together, at
+  // a steady pace. Everything behind it is evenly lit. before is whether there was a minute before this one. Its full line
+  // fades out while the new one starts.
   void drawSmooth(float at, bool before, float f) {
-    float old = before ? 1 - ease(at / 1.5f) : 0;
+    constexpr float FRONT = 12;
+    float reach = at * (EDGE + FRONT) / EDGE, old = before ? 1 - ease(at / 1.5f) : 0;  // the last LED is full right as the minute ends
     for (int s = 0; s < EDGE; s++) {
-      float on = clamp01(at - s), v = f * 0.26f * fmaxf(on * on, old * old);  // squared, since that looks even to the eye
+      float v = f * 0.26f * fmaxf(clamp01((reach - s) / FRONT), old);
       add(edgeSpot(s), v * 0.09f, v * 0.5f, v);
     }
   }
