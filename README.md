@@ -64,6 +64,10 @@ Settings, LED panel, Demo plays a reel to film: a short one of about 35 seconds 
 
 Its page has ready-made looks, a color for the wax, the hot wax and the liquid, and sliders for the number of blobs, their size, the speed, the heat and the liquid's glow. The colors can also drift by themselves.
 
+## Winter
+
+A Christmas tree whose lights go on from the bottom to the star and then blink in four ways, and snow that piles up on the ground and melts again.
+
 ## Clock
 
 Settings, Clock face switches between rings and digital numbers, with the hour on top and the minutes below. The seconds go around the edge, ticking or smooth.

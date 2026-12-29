@@ -11,7 +11,7 @@ constexpr float LED_AMP_LIMIT = 0.7f;       // 256 idle LEDs add up to 0.26 amps
 constexpr float AMP_PER_CHANNEL = 0.016f;   // one color of one LED at full, the high end for WS2812B
 
 // ORB is no display of its own any more. The eyes turn into it when they go exploring. It stays here so the other numbers don't change.
-enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, ANT_FARM, CITY, SCUFFLE, FLOOD, LIGHTNING, CANDLE, ORBARIUM, DISPLAYS };
+enum Display { CLOCK, WIFI_MAP, ORB, LAVA, RAIN, FIRE, RIPPLES, HEART, PI_CORE, SUN, MOON, DRAWING, EMBER, LIFE, BLACK_HOLE, NOVA, FIREWORKS, FIREFLIES, SAND, PHOTOS, TEXT, EYES, HYPERSPACE, AQUARIUM, ANT_FARM, CITY, SCUFFLE, FLOOD, LIGHTNING, CANDLE, ORBARIUM, TREE, SNOW, DISPLAYS };
 // The Ambiance page's sliders, each 0 to 100. The page and the saved settings go by these numbers.
 enum Tune { STORM_OFTEN, STORM_FLASH, STORM_RAIN, STORM_FAR, CANDLE_FLICKER, CANDLE_SIZE, CANDLE_GLOW, CANDLE_COUNT, FIRE_SIZE, FIRE_SPEED, FIRE_SPARKS, FLY_COUNT, FLY_PACE, FLY_SYNC,
   STORM_SHOW,    // 100 is a storm to look at, 0 is only the light it throws through a window
@@ -48,7 +48,7 @@ struct Cycle {
     {CLOCK, true, 60}, {WIFI_MAP, true, 15}, {ORB, false, 15}, {LAVA, true, 30}, {RAIN, true, 30},
     {FIRE, true, 30}, {RIPPLES, true, 30}, {HEART, true, 15}, {PI_CORE, true, 15}, {SUN, true, 15}, {MOON, true, 15}, {DRAWING, false, 30},
     {EMBER, true, 30}, {LIFE, true, 60}, {BLACK_HOLE, true, 30}, {NOVA, true, 30},
-    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}, {ANT_FARM, true, 60}, {CITY, true, 60}, {SCUFFLE, true, 60}, {FLOOD, false, 60}, {LIGHTNING, false, 60}, {CANDLE, true, 60}, {ORBARIUM, true, 120}};
+    {FIREWORKS, true, 30}, {FIREFLIES, true, 60}, {SAND, true, 60}, {PHOTOS, true, 60}, {TEXT, true, 30}, {EYES, true, 60}, {HYPERSPACE, true, 60}, {AQUARIUM, true, 60}, {ANT_FARM, true, 60}, {CITY, true, 60}, {SCUFFLE, true, 60}, {FLOOD, false, 60}, {LIGHTNING, false, 60}, {CANDLE, true, 60}, {ORBARIUM, true, 120}, {TREE, true, 60}, {SNOW, true, 60}};
 
   // As text, like 0.1.60-1.1.15 for display.on.seconds
   void write(char* out, size_t size) const {
@@ -168,6 +168,7 @@ inline float blob(float x, float y, float cx, float cy, float w) {
 #include "arcade.h"
 #include "worlds.h"
 #include "tank.h"
+#include "winter.h"
 #include "demo.h"
 #include "clock.h"
 
@@ -278,6 +279,8 @@ class Difuse {
   Ants ants;
   City city;
   Scuffle scuffle;
+  Tree tree;
+  Snow snow;
   Tank orbs;
 
   // The demo borrows the settings and gives them all back. Nothing it does gets saved.
@@ -398,6 +401,7 @@ class Difuse {
       if (fade[EYES] > 0) drawEyes(t, dt, fade[EYES] * clamp01(level.core)); else eyesAge = -1;
       drawBorder(dt, fade[EYES] * clamp01(level.core));
       if (fade[HYPERSPACE] > 0) drawHyperspace(dt, fade[HYPERSPACE] * clamp01(level.core)); else jumpAt = -1;
+      if (fade[SNOW] > 0) snow.draw(rgb, fade[SNOW] * clamp01(level.core), t, dt); else snow.ready = false;
       if (fade[TEXT] <= 0) textScroll = 0;
       else if (textFits) drawBig(bigText, textColor, fade[TEXT] * clamp01(level.core));
       else drawLine(message, textScroll, dt, fade[TEXT] * clamp01(level.core), textColor);
@@ -416,6 +420,7 @@ class Difuse {
       if (fade[ANT_FARM] > 0) ants.draw(rgb, fade[ANT_FARM] * clamp01(level.core), t);
       if (fade[CITY] > 0) { city.step(dt, hourNow < 0 ? 20 : hourNow); city.draw(rgb, fade[CITY] * clamp01(level.core), t, sunNow()); } else city.built = false;
       if (fade[SCUFFLE] > 0) { if (!scuffle.ready) { roll(); scuffle.dice = dice | 1; } scuffle.step(dt); scuffle.draw(rgb, fade[SCUFFLE] * clamp01(level.core), t); } else scuffle.ready = false;
+      if (fade[TREE] > 0) tree.draw(rgb, fade[TREE] * clamp01(level.core), t, dt); else tree.age = -1;
       if (fade[ORBARIUM] > 0) { if (!orbs.ready) { roll(); orbs.dice = dice | 1; } orbs.hour = hourNow; orbs.step(dt, night); orbs.draw(rgb, fade[ORBARIUM] * clamp01(level.core), t); }
       if (fade[SAND] > 0) drawSand(t, dt, fade[SAND] * clamp01(level.core));
     }
