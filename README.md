@@ -54,7 +54,7 @@ A blue orb and an orange one that wander, chase, crash, sulk and make up. Orange
 
 ## Orbarium
 
-One to three orbs that live on the panel. Each has energy, boredom and a need for company, a character you set, and feelings about the others that build up over time and survive a restart. Those decide what it does next: explore, play tag, dance, nap, or keep to itself. Tap the picture on its page to drop a crumb of light. Bold ones race for it, shy ones wait and watch.
+One to three orbs that live on the panel. Each has energy, boredom and a need for company, a character you set, and feelings about the others that build up over time and survive a restart. Those decide what it does next: explore, play tag, dance, nap, or keep to itself. Tap the picture on its page to drop a crumb of light. Bold ones race for it, shy ones wait and watch. You can name them, throw in a ball, and raise one from a baby, which takes a week. Over time they pick a favorite place, friend and time of day. Happy ones bounce, grumpy ones sag and go dim, and excited ones flicker.
 
 ## Clock
 

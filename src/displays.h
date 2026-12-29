@@ -361,7 +361,7 @@ class Difuse {
       if (fade[ANT_FARM] > 0) ants.draw(rgb, fade[ANT_FARM] * clamp01(level.core), t);
       if (fade[CITY] > 0) { city.step(dt, hourNow < 0 ? 20 : hourNow); city.draw(rgb, fade[CITY] * clamp01(level.core), t, sunNow()); } else city.built = false;
       if (fade[SCUFFLE] > 0) { if (!scuffle.ready) { roll(); scuffle.dice = dice | 1; } scuffle.step(dt); scuffle.draw(rgb, fade[SCUFFLE] * clamp01(level.core), t); } else scuffle.ready = false;
-      if (fade[ORBARIUM] > 0) { if (!orbs.ready) { roll(); orbs.dice = dice | 1; } orbs.step(dt, night); orbs.draw(rgb, fade[ORBARIUM] * clamp01(level.core), t); }
+      if (fade[ORBARIUM] > 0) { if (!orbs.ready) { roll(); orbs.dice = dice | 1; } orbs.hour = hourNow; orbs.step(dt, night); orbs.draw(rgb, fade[ORBARIUM] * clamp01(level.core), t); }
       if (fade[SAND] > 0) drawSand(t, dt, fade[SAND] * clamp01(level.core));
     }
     float bursts = mode_ == ASLEEP ? 0 : fade[FIREWORKS] * clamp01(level.core);

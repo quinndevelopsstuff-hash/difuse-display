@@ -29,7 +29,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.50";
+const char* VERSION_NAME = "0.51";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -426,6 +426,23 @@ esp_err_t takeText(httpd_req_t* r) {  // POST /text?c=008cff with the message as
   xSemaphoreGive(lock);
   return httpd_resp_send(r, "ok", 2);
 }
+char newName[TankSetup::LETTERS];
+std::atomic<int> nameFor{-1};
+esp_err_t takeName(httpd_req_t* r) {  // POST /name?n=0 with the orb's name as the body. An empty one clears it.
+  char query[20], n[4], words[TankSetup::LETTERS] = "";
+  if (httpd_req_get_url_query_str(r, query, sizeof query) != ESP_OK || httpd_query_key_value(query, "n", n, sizeof n) != ESP_OK || atoi(n) < 0 || atoi(n) > 2 || r->content_len >= sizeof words)
+    return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "An orb from 0 to 2, and up to 12 letters");
+  for (size_t got = 0; got < r->content_len;) {
+    int more = httpd_req_recv(r, words + got, r->content_len - got);
+    if (more <= 0) return ESP_FAIL;
+    got += more;
+  }
+  xSemaphoreTake(lock, portMAX_DELAY);
+  memcpy(newName, words, sizeof newName);
+  nameFor = atoi(n);
+  xSemaphoreGive(lock);
+  return httpd_resp_send(r, "ok", 2);
+}
 esp_err_t sendHeard(httpd_req_t* r) {  // GET /heard, asked for a few times a second while a phone plays the sounds
   char text[120];
   int at = snprintf(text, sizeof text, "[");
@@ -480,6 +497,7 @@ void startServer() {
   route("/play", HTTP_POST, takePicture);
   route("/pi", HTTP_POST, takePi);
   route("/place", HTTP_POST, takePlace);
+  route("/name", HTTP_POST, takeName);
 }
 
 String quoted(const String& s) {
@@ -523,14 +541,18 @@ void shareStatus(bool timeKnown) {
   j += ",\"border\":" + String(difuse.border);
   const Tank& orbs = difuse.orbs;
   j += ",\"orbs\":{\"count\":" + String((int)orbs.set.count) + ",\"pace\":" + String((int)orbs.set.pace) + ",\"tail\":" + String((int)orbs.set.tail) + ",\"undo\":" + String(orbs.canUndo ? 1 : 0) + ",\"one\":[";
-  for (int n = 0; n < 3; n++) {  // color, size, bold, lively, social, what it's doing, and with whom
+  for (int n = 0; n < 3; n++) {  // color, size, bold, lively, social, what it's doing, with whom, mood, hours old or -1 when grown, favorite place, time and friend
     auto& o = orbs.set.one[n];
-    char text[60];
-    snprintf(text, sizeof text, "%s[%d,%d,%d,%d,%d,%d,%d]", n ? "," : "", o.rgb[0] << 16 | o.rgb[1] << 8 | o.rgb[2], o.size, o.bold, o.lively, o.social, orbs.ready ? orbs.orb[n].act : 0, orbs.ready ? orbs.orb[n].with : -1);
+    char text[100];
+    uint32_t born = orbs.set.bornAt(n);
+    int old = !born || orbs.grow[n] >= 1 ? -1 : born == Tank::OLD || !orbs.now ? 0 : (int)((orbs.now - born) / 3600);
+    snprintf(text, sizeof text, "%s[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", n ? "," : "", o.rgb[0] << 16 | o.rgb[1] << 8 | o.rgb[2], o.size, o.bold, o.lively, o.social, orbs.ready ? orbs.orb[n].act : 0, orbs.ready ? orbs.orb[n].with : -1, orbs.ready ? orbs.feeling(n) : 0, old, orbs.ready ? orbs.lovesPlace(n) : -1, orbs.ready ? orbs.lovesTime(n) : -1, orbs.ready ? orbs.lovesFriend(n) : -1);
     j += text;
   }
   j += "],\"bond\":[";
   for (int k = 0; k < 3; k++) j += (k ? "," : "") + String((int)lroundf(orbs.ready ? orbs.bond[k] * 100 : orbs.set.bond[k]));
+  j += "],\"toy\":" + String((int)orbs.set.toy) + ",\"names\":[";
+  for (int n = 0; n < 3; n++) j += (n ? "," : "") + quoted(orbs.set.name[n]);
   j += "]}";
   j += ",\"flood\":" + String(difuse.flood[0] << 16 | difuse.flood[1] << 8 | difuse.flood[2]) + ",\"warmth\":" + String(difuse.warmth);
   j += ",\"redTint\":" + String(difuse.redTint ? 1 : 0);
@@ -699,7 +721,7 @@ void setup() {
   difuse.border = constrain(prefs.getInt("border", 0), -1, 0xffffff);
   prefs.getBytes("tune", difuse.tune, sizeof difuse.tune);
   TankSetup orbs;
-  if (prefs.getBytes("orbs", &orbs, sizeof orbs) == sizeof orbs && orbs.fine()) difuse.orbs.set = orbs;
+  if (prefs.getBytes("orbs", &orbs, sizeof orbs) >= 27 && orbs.fine()) difuse.orbs.set = orbs;  // 27 is a save from 0.50
   for (auto& v : difuse.tune) v = std::min<uint8_t>(v, 100);
   floodSaved = prefs.getInt("flood", 0xffffff);
   for (int k = 0; k < 3; k++) difuse.flood[k] = floodSaved >> (16 - 8 * k);
@@ -768,6 +790,7 @@ void loop() {
     if (c.what == 'g') { difuse.orbs.change(c.value / 1000, c.value % 1000); saveAt = t + 2; }  // 21080 makes the second orb bolder
     if (c.what == 'c') { difuse.orbs.paint(c.value >> 24, c.value & 0xffffff); saveAt = t + 2; }
     if (c.what == 'n' && difuse.display() == ORBARIUM && c.value >= 0 && c.value < PIXELS) difuse.orbs.feed(c.value % N, c.value / N);
+    if (c.what == 'j' || (c.what == 'g' && c.value / 1000 == 4)) difuse.orbs.now = time(nullptr) > 1700000000 ? time(nullptr) : 0;
     if (c.what == 'j') { if (c.value) difuse.orbs.surprise(); else difuse.orbs.undo(); saveAt = t + 2; }
     if (c.what == 'z') fadeAt = c.value > 0 ? t + std::min(c.value, 240) * 60 : 0;
     if (c.what == 'e') { difuse.border = constrain(c.value, -1, 0xffffff); saveAt = t + 2; }
@@ -844,6 +867,14 @@ void loop() {
   else if (!onlineAt) onlineAt = t;
   if (pageOpened && !met) { met = true; prefs.putInt("met", 1); }
   difuse.greeting = (!met && onlineAt && t < 600) || t < addressUntil;
+  if (nameFor >= 0) {
+    xSemaphoreTake(lock, portMAX_DELAY);
+    difuse.orbs.rename(nameFor, newName);
+    nameFor = -1;
+    xSemaphoreGive(lock);
+    saveAt = t + 1;
+  }
+  { time_t clock = time(nullptr); difuse.orbs.now = clock > 1700000000 ? clock : 0; }
   static double friendsAt = 0;  // friendships change all the time, so they're only saved now and then
   if (t > friendsAt || restarting) { friendsAt = t + 1800; if (difuse.orbs.keep(10)) saveAt = t; }
   if (saveAt && (t >= saveAt || restarting)) {
