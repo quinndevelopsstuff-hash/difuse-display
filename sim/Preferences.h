@@ -2,7 +2,7 @@
 #include <string>
 struct Preferences {
   static std::string at(const char* k) { return std::string("/tmp/difuse-") + k; }
-  static bool kept(const char* k) { return !strcmp(k, "best") || !strcmp(k, "met") || !strcmp(k, "photos") || !strcmp(k, "eyeKind") || !strcmp(k, "focusEyes") || !strcmp(k, "peek") || !strcmp(k, "touch") || !strcmp(k, "digital") || !strcmp(k, "redTint") || !strcmp(k, "flood") || !strcmp(k, "warmth") || !strcmp(k, "border") || !strcmp(k, "last") || !strcmp(k, "count") || !strcmp(k, "bright") || !strcmp(k, "smooth"); }
+  static bool kept(const char* k) { return !strcmp(k, "best") || !strcmp(k, "met") || !strcmp(k, "photos") || !strcmp(k, "eyeKind") || !strcmp(k, "focusEyes") || !strcmp(k, "peek") || !strcmp(k, "touch") || !strcmp(k, "digital") || !strcmp(k, "redTint") || !strcmp(k, "flood") || !strcmp(k, "warmth") || !strcmp(k, "border") || !strcmp(k, "last") || !strcmp(k, "count") || !strcmp(k, "bright") || !strcmp(k, "smooth") || !strcmp(k, "compact"); }
   void begin(const char*) {}
   void end() {}
   int getInt(const char* k, int d) { if (kept(k)) if (FILE* f = fopen(at(k).c_str(), "r")) { if (fscanf(f, "%d", &d)) {} fclose(f); } return d; }

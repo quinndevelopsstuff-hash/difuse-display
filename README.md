@@ -70,7 +70,7 @@ A Christmas tree whose lights go on from the bottom to the star and then blink i
 
 ## Clock
 
-Settings, Clock face switches between rings and digital numbers, with the hour on top and the minutes below. The seconds go around the edge, ticking or smooth.
+Settings, Clock face switches between rings and digital numbers, with the hour on top and the minutes below. The seconds fill the edge, ticking or smooth, or stay off. Compact keeps only the minutes, in the middle, and shows the hour as a mark on the edge where an hour hand would point.
 
 The Clock tab has up to 8 alarms, a stopwatch with laps, and up to 3 timers. They run on Difuse, so closing the page doesn't stop them, and they survive a restart. Each alarm and timer can end with a flash, a pulse, the eyes, fireworks or a sweep, in any color. Alarms can also be a sunrise that starts 10 minutes early. On the touch spot, any tap stops a timer. For an alarm, one tap snoozes for 9 minutes and two taps stop it. Alarms ignore night mode's brightness. There is no speaker, so don't make it your only alarm.
 

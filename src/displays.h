@@ -187,7 +187,9 @@ class Difuse {
   float nightBrightness = 0.2f;
   int secondNow = 0;     // 0 to 59, for the digital clock's edge
   float secondPart = 0;  // and how far into it, 0 to 1
-  bool smooth = false;   // the edge glides instead of ticking
+  enum { TICKING, SMOOTH, NO_SECONDS };
+  int secondsLook = TICKING;
+  bool compact = false;  // the hour is only a mark on the edge, and the minutes sit in the middle
   // The floodlight: one color, as bright as the power limit allows, day or night
   uint8_t flood[3] = {255, 255, 255};
   int warmth = 50;       // for white: 0 is cool, 100 is like a candle
@@ -574,22 +576,47 @@ class Difuse {
     }
   }
 
-  // The line around the edge, gliding. at goes from 0 to 60. It's one long tail behind a soft front, like the orbs have, dark at
-  // the back and bright at the front. Every LED only follows how far the front is past it, so nothing jumps when the
-  // front moves on to the next one. before is whether there was a minute before this one, which then melts away.
-  static float tailAt(float behind) {
-    if (behind <= 0) return 0;
-    float in = ease(behind / 3);              // three LEDs share the front, so it's always between them
-    return in * in * (0.05f + 0.45f * expf(-behind / 15));  // squared, since that looks even to the eye
-  }
+  // The line around the edge, filling up like a status bar, the same way as the restart ring. at goes from 0 to 60. Only the LED in
+  // front fades in. Everything behind it stays as bright as it got, so nothing jumps when the front moves on.
+  // before is whether there was a minute before this one. Its full line fades out while the new one starts.
   void drawSmooth(float at, bool before, float f) {
+    float old = before ? 1 - ease(at / 1.5f) : 0;
     for (int s = 0; s < EDGE; s++) {
-      float behind = at - s + 1.5f, v = fmaxf(tailAt(behind), tailAt(behind - EDGE));
-      if (before) v = fmaxf(v, tailAt(behind + EDGE) * (1 - ease(at / 4)));
-      v *= f;
+      float on = clamp01(at - s), v = f * 0.26f * fmaxf(on * on, old * old);  // squared, since that looks even to the eye
       add(edgeSpot(s), v * 0.09f, v * 0.5f, v);
     }
   }
+
+  // Compact: the minutes in the middle, one dark LED away from the edge, and the hour as a mark on the edge where an hour hand would point
+  float compactFade = 0, compactInk[2][10] = {}, hourMark = -1;
+  void drawCompact(int hour12, int minutes, float dt, float f, bool fresh) {
+    static const char* const DIGIT[10][8] = {  // thin, or the holes in 0 and 8 would close up behind the diffuser
+      {".###.", "#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."}, {"..#..", ".##..", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."}, {".###.", "#...#", "....#", "....#", "..##.", ".#...", "#....", "#####"},
+      {".###.", "#...#", "....#", "..##.", "....#", "....#", "#...#", ".###."}, {"...#.", "..##.", ".#.#.", "#..#.", "#..#.", "#####", "...#.", "...#."}, {"#####", "#....", "#....", "####.", "....#", "....#", "#...#", ".###."},
+      {".###.", "#...#", "#....", "####.", "#...#", "#...#", "#...#", ".###."}, {"#####", "....#", "....#", "...#.", "...#.", "..#..", "..#..", "..#.."}, {".###.", "#...#", "#...#", ".###.", "#...#", "#...#", "#...#", ".###."},
+      {".###.", "#...#", "#...#", "#...#", ".####", "....#", "#...#", ".###."}};
+    for (int p = 0; p < 2; p++) for (int d = 0; d < 10; d++) {
+      float& k = compactInk[p][d], to = d == (p ? minutes % 10 : minutes / 10);
+      k = fresh ? to : k + (to - k) * clamp01(dt * 5);
+      if (k < 0.01f) continue;
+      for (int y = 0; y < 8; y++) for (int x = 0; x < 5; x++) if (DIGIT[d][y][x] == '#') { float v = f * k; addPlain((4 + y) * N + (p ? 9 : 2) + x, v * 0.92f, v * 0.83f, v * 0.68f); }
+    }
+    float to = hour12 % 12 * 5;
+    if (fresh || hourMark < 0) hourMark = to;
+    float away = fmodf(to - hourMark + EDGE * 1.5f, EDGE) - EDGE / 2;  // the short way around
+    hourMark = fmodf(hourMark + away * clamp01(dt * 3) + EDGE, EDGE);
+    bool warm = saturation > 40 && (hue < 65 || hue > 335);  // orange, unless the seconds are about that color already
+    for (int s = 0; s < EDGE; s++) {
+      float d = fabsf(fmodf(s - hourMark + EDGE * 1.5f, EDGE) - EDGE / 2), v = clamp01(1.9f - d);
+      if (v > 0) {  // the mark covers the line below it
+        float* c = rgb[edgeSpot(s)];
+        for (int k = 0; k < 3; k++) c[k] *= 1 - v * f;
+        v *= f * (d < 0.6f ? 0.95f : 0.6f);
+        if (warm) addPlain(edgeSpot(s), v * 0.05f, v * 0.6f, v); else addPlain(edgeSpot(s), v, v * 0.38f, v * 0.02f);
+      } else if (s % 5 == 0) add(edgeSpot(s), 0, f * 0.018f, f * 0.035f);  // faint dots at the other hours
+    }
+  }
+
   // Two numbers of up to two digits, one above the other
   void drawNumbers(int top, int low, float (*ink)[10], float dt, float f, bool fresh) {
     static const char* const DIGIT[10][6] = {{".####.", "##..##", "##..##", "##..##", "##..##", ".####."}, {"..##..", ".###..", "..##..", "..##..", "..##..", ".####."},
@@ -612,8 +639,11 @@ class Difuse {
   void drawDigital(float dt, float minute, float f) {
     int h = (int)hourNow % 12;
     bool fresh = fade[CLOCK] < 0.05f;
-    if (smooth) drawSmooth(secondNow + secondPart, true, f); else drawSeconds(dt, f, fresh);
-    drawNumbers(h ? h : 12, std::min(59, (int)(minute * 60)), ink, dt, f, fresh);
+    if (secondsLook == SMOOTH) drawSmooth(secondNow + secondPart, true, f); else if (secondsLook == TICKING) drawSeconds(dt, f, fresh);
+    int minutes = std::min(59, (int)(minute * 60));
+    compactFade = fresh ? compact : clamp01(compactFade + (compact ? dt : -dt) / 0.6f);
+    if (compactFade < 1) drawNumbers(h ? h : 12, minutes, ink, dt, f * (1 - compactFade), fresh);
+    if (compactFade > 0) drawCompact(h, minutes, dt, f * compactFade, fresh);
   }
 
   // The stopwatch: minutes over seconds, or hours over minutes after an hour. The edge goes around once a minute.

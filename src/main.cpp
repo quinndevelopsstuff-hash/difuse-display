@@ -29,7 +29,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.56";
+const char* VERSION_NAME = "0.57";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -628,7 +628,7 @@ void shareStatus(bool timeKnown) {
   for (auto& c : lava.rgb) j += String(c[0] << 16 | c[1] << 8 | c[2]) + ",";
   j += String((int)lava.blobs) + "," + String((int)lava.size) + "," + String((int)lava.speed) + "," + String((int)lava.heat) + "," + String((int)lava.glow) + "," + String((int)lava.drift) + "]";
   const Clocks& clocks = difuse.clocks;
-  j += ",\"clock\":" + whole(clocks.rev) + ",\"watchShown\":" + String(difuse.showingWatch() ? 1 : 0) + ",\"smooth\":" + String(difuse.smooth ? 1 : 0);
+  j += ",\"clock\":" + whole(clocks.rev) + ",\"watchShown\":" + String(difuse.showingWatch() ? 1 : 0) + ",\"smooth\":" + String(difuse.secondsLook) + ",\"compact\":" + String(difuse.compact ? 1 : 0);
   j += ",\"ring\":" + String((int)clocks.ring.kind) + ",\"ringIs\":" + String(clocks.ring.index) + ",\"ringStyle\":" + String((int)clocks.ring.end.style) + ",\"ringEarly\":" + String(clocks.early(seconds()) ? 1 : 0) + ",\"ringName\":" + quoted(clocks.ringName());
   j += ",\"border\":" + String(difuse.border) + ",\"demo\":" + String((int)ceilf(difuse.demoLeft(seconds()))) + ",\"demoWaits\":" + String(difuse.demoWaits(seconds()) ? 1 : 0) + ",\"demoIs\":" + String(difuse.demo);
   const Tank& orbs = difuse.orbs;
@@ -821,7 +821,8 @@ void setup() {
     static Clocks::Saved saved;  // too big for the stack
     if (prefs.getBytes("clock", &saved, sizeof saved) == sizeof saved) difuse.clocks.load(saved, seconds());
   }
-  difuse.smooth = prefs.getInt("smooth", 0);
+  difuse.secondsLook = constrain(prefs.getInt("smooth", 0), 0, 2);
+  difuse.compact = prefs.getInt("compact", 0);
   LavaSetup lava;
   if (prefs.getBytes("lava", &lava, sizeof lava) == sizeof lava && lava.fine()) difuse.lava = lava;
   TankSetup orbs;
@@ -923,7 +924,8 @@ void loop() {
     if (c.what == 's') { difuse.saturation = constrain(c.value, 0, 100); saveAt = t + 2; }
     if (c.what == 'P') { panelOn = c.value; prefs.putInt("panelOn", panelOn); }
     if (c.what == 'S') { if (c.value > 0) { difuse.stopTimer(); difuse.clocks.startTimer(-1, constrain(c.value, 1, 180) * 60000, Ending(), "", t); difuse.showOver(Difuse::ON_TIMER, t); } else difuse.stopTimer(); }
-    if (c.what == 'q') { difuse.smooth = c.value; prefs.putInt("smooth", difuse.smooth); }
+    if (c.what == 'q') { difuse.secondsLook = constrain(c.value, 0, 2); prefs.putInt("smooth", difuse.secondsLook); }
+    if (c.what == 't') { difuse.compact = c.value; prefs.putInt("compact", difuse.compact); }
     if (c.what == 'N') { nightMode = c.value; prefs.putInt("night", nightMode); }
     if (c.what == 'R') { difuse.redTint = c.value; prefs.putInt("redTint", difuse.redTint); }
     if (c.what == 'U') { nightFrom = constrain(c.value, 0, 1439); prefs.putInt("nightFrom", nightFrom); }
