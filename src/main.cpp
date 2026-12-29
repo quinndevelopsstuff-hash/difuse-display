@@ -29,7 +29,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.53";
+const char* VERSION_NAME = "0.54";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -594,6 +594,10 @@ void shareStatus(bool timeKnown) {
   j += ",\"tune\":[";
   for (int i = 0; i < TUNES; i++) j += (i ? "," : "") + String((int)difuse.tune[i]);
   j += "],\"fadeIn\":" + String(fadeAt ? std::max(1, (int)(fadeAt - seconds())) : 0);
+  const LavaSetup& lava = difuse.lava;
+  j += ",\"lava\":[";
+  for (auto& c : lava.rgb) j += String(c[0] << 16 | c[1] << 8 | c[2]) + ",";
+  j += String((int)lava.blobs) + "," + String((int)lava.size) + "," + String((int)lava.speed) + "," + String((int)lava.heat) + "," + String((int)lava.glow) + "," + String((int)lava.drift) + "]";
   const Clocks& clocks = difuse.clocks;
   j += ",\"clock\":" + whole(clocks.rev) + ",\"watchShown\":" + String(difuse.showingWatch() ? 1 : 0) + ",\"smooth\":" + String(difuse.smooth ? 1 : 0);
   j += ",\"ring\":" + String((int)clocks.ring.kind) + ",\"ringIs\":" + String(clocks.ring.index) + ",\"ringStyle\":" + String((int)clocks.ring.end.style) + ",\"ringEarly\":" + String(clocks.early(seconds()) ? 1 : 0) + ",\"ringName\":" + quoted(clocks.ringName());
@@ -789,6 +793,8 @@ void setup() {
     if (prefs.getBytes("clock", &saved, sizeof saved) == sizeof saved) difuse.clocks.load(saved, seconds());
   }
   difuse.smooth = prefs.getInt("smooth", 0);
+  LavaSetup lava;
+  if (prefs.getBytes("lava", &lava, sizeof lava) == sizeof lava && lava.fine()) difuse.lava = lava;
   TankSetup orbs;
   if (prefs.getBytes("orbs", &orbs, sizeof orbs) >= 27 && orbs.fine()) difuse.orbs.set = orbs;  // 27 is a save from 0.50
   for (auto& v : difuse.tune) v = std::min<uint8_t>(v, 100);
@@ -870,6 +876,8 @@ void loop() {
     }
     if (c.what == 'm' && c.value >= 0 && c.value / 1000 < TUNES) { difuse.tune[c.value / 1000] = std::min(100, c.value % 1000); saveAt = t + 2; }  // 5080 sets slider 5 to 80
     if (c.what == 'l') difuse.strike();
+    if (c.what == 'i') { difuse.lava.change(c.value / 1000, c.value % 1000); saveAt = t + 2; }  // 2080 sets the lava's speed to 80
+    if (c.what == 'r' && c.value >= 0 && c.value >> 24 < 3) { for (int k = 0; k < 3; k++) difuse.lava.rgb[c.value >> 24][k] = c.value >> (16 - 8 * k); saveAt = t + 2; }
     if (c.what == 'g') { difuse.orbs.change(c.value / 1000, c.value % 1000); saveAt = t + 2; }  // 21080 makes the second orb bolder
     if (c.what == 'c') { difuse.orbs.paint(c.value >> 24, c.value & 0xffffff); saveAt = t + 2; }
     if (c.what == 'n' && difuse.display() == ORBARIUM && c.value >= 0 && c.value < PIXELS) difuse.orbs.feed(c.value % N, c.value / N);
@@ -975,6 +983,7 @@ void loop() {
     prefs.putInt("bright", lroundf(difuse.brightness * 100)); prefs.putInt("hue", difuse.hue); prefs.putInt("sat", difuse.saturation); prefs.putInt("warmth", difuse.warmth);
     prefs.putInt("border", difuse.border);
     prefs.putBytes("tune", difuse.tune, sizeof difuse.tune);
+    prefs.putBytes("lava", &difuse.lava, sizeof difuse.lava);
     difuse.orbs.keep(1);
     prefs.putBytes("orbs", &difuse.orbs.set, sizeof difuse.orbs.set);
     saveAt = 0;

@@ -19,6 +19,23 @@ enum Tune { STORM_OFTEN, STORM_FLASH, STORM_RAIN, STORM_FAR, CANDLE_FLICKER, CAN
   CANDLE_SHOW, FIRE_SHOW, CANDLE_RANDOM, FIRE_RANDOM, FLY_RANDOM,
   IGNORE_NIGHT,  // which room lights stay bright at night: 1 the storm, 2 the candle, 4 the fire
   TUNES };
+// The lava lamp, saved as it is, so only add to the end
+struct LavaSetup {
+  uint8_t rgb[3][3] = {{255, 33, 5}, {255, 128, 15}, {162, 0, 255}};  // wax, hot wax, liquid
+  uint8_t blobs = 6, size = 50, speed = 50, heat = 50, glow = 50, drift = 0;  // drift: the colors slowly go around
+  bool classic() const { return !memcmp(rgb, LavaSetup().rgb, sizeof rgb); }
+  bool fine() const { return blobs >= 1 && blobs <= 9 && size <= 100 && speed <= 100 && heat <= 100 && glow <= 100 && drift <= 1; }
+  void change(int slot, int v) {
+    if (v < 0) return;
+    if (v > 100) v = 100;
+    if (slot == 0) blobs = v < 1 ? 1 : v > 9 ? 9 : v;
+    if (slot == 1) size = v;
+    if (slot == 2) speed = v;
+    if (slot == 3) heat = v;
+    if (slot == 4) glow = v;
+    if (slot == 5) drift = v > 0;
+  }
+};
 constexpr int MAX_PHOTOS = 6, MAX_TEXT = 60;
 enum GameState { NO_GAME, GET_READY, WATCH, YOUR_TURN, RIGHT, GAME_OVER, PICTURE, STACKER, BLOCKS, CUPS };
 enum EyeKind { ROBOT, ROUND, CAT, CYCLOPS, ANGRY, DROWSY, EYE_KINDS };
@@ -193,6 +210,7 @@ class Difuse {
   bool skyKnown = false, south = false;
   float sunAt = 0, moon = 0;          // moon phase in degrees: 0 new, 180 full
   bool followColor = false;           // lava, rain, fire and ripples use the chosen color instead of their own
+  LavaSetup lava;
   uint8_t drawing[PIXELS * 3] = {};   // what someone drew on the page, row by row from the top left
   bool drawn = false;                 // false while it is all black
   // Photos from the page, already shrunk to one color per LED. They take turns.
@@ -365,7 +383,7 @@ class Difuse {
         if (numbersFade < 1) drawClock(t, hour, minute, fade[CLOCK] * (1 - numbersFade));
         if (numbersFade > 0) drawDigital(dt, minute, fade[CLOCK] * numbersFade * clamp01(level.core));
       }
-      if (fade[LAVA] > 0) drawLava(t, fade[LAVA] * clamp01(level.core));
+      if (fade[LAVA] > 0) drawLava(t, dt, fade[LAVA] * clamp01(level.core));
       if (fade[RAIN] > 0) drawRain(dt, fade[RAIN] * clamp01(level.core));
       if (fade[FIRE] > 0) drawFire(t, dt, fade[FIRE] * clamp01(level.core));
       if (fade[RIPPLES] > 0) drawRipples(dt, fade[RIPPLES] * clamp01(level.core));
@@ -635,30 +653,52 @@ class Difuse {
     }
   }
 
-  // Slow blobs that rise, sink and melt into each other
-  void drawLava(double t, float f) {
-    constexpr int BLOBS = 6;
-    float x[BLOBS], y[BLOBS], size[BLOBS];
-    for (int b = 0; b < BLOBS; b++) {
-      x[b] = 7.5f + 4.2f * wave(t, 0.07 + b * 0.013, b * 2.4);
-      float lift = wave(t, 0.16 + b * 0.027, b * 1.9);
-      y[b] = 7.5f - 8.5f * lift * (1.35f - 0.35f * lift * lift);  // lingers at the top and bottom
-      size[b] = 2.1f + 0.35f * (b % 3) + 0.25f * wave(t, 0.4, b);
+  // Slow blobs that rise, sink and melt into each other. Colors, shape and pace are up to whoever owns the lamp.
+  static constexpr int MOST_BLOBS = 9;
+  double lavaClock = 0;                    // runs faster or slower, so a new speed never makes the wax jump
+  float waxed[3][3] = {}, waxShape[4] = {-1}, there[MOST_BLOBS] = {}, lavaTurn = 0;  // what shows now, on its way to what was chosen
+  static void turnHue(float* c, float by) {  // by goes from 0 to 1 for once around
+    float top = fmaxf(c[0], fmaxf(c[1], c[2])), low = fminf(c[0], fminf(c[1], c[2])), d = top - low;
+    if (d < 0.004f) return;
+    float h = top == c[0] ? (c[1] - c[2]) / d + 6 : top == c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4;
+    for (int k = 0; k < 3; k++) c[k] = low + d * clamp01(fabsf(fmodf(h + by * 6 + (k == 0 ? 0 : k == 1 ? 4 : 2), 6) - 3) - 1);
+  }
+  void drawLava(double t, float dt, float f) {
+    const LavaSetup& l = lava;
+    bool fresh = waxShape[0] < 0;
+    float move = fresh ? 1 : clamp01(dt * 3), want[4] = {l.size / 100.0f, l.speed / 100.0f, l.heat / 100.0f, l.glow / 100.0f};
+    if (fresh) { lavaClock = t; for (float& v : waxShape) v = 0; }
+    for (int k = 0; k < 4; k++) waxShape[k] += (want[k] - waxShape[k]) * move;
+    for (int b = 0; b < MOST_BLOBS; b++) there[b] = fresh ? b < l.blobs : clamp01(there[b] + (b < l.blobs ? dt : -dt) / 1.5f);
+    lavaClock += dt * powf(3.2f, waxShape[1] * 2 - 1);
+    lavaTurn = l.drift ? fmodf(lavaTurn + dt / 90, 1) : 0;
+    bool follow = followColor && l.classic();  // a lamp with its own colors keeps them
+    for (int w = 0; w < 3; w++) {  // wax, hot wax, liquid
+      float c[3];
+      for (int k = 0; k < 3; k++) c[k] = follow ? (w == 0 ? color[k] * 0.75f : w == 1 ? 0.45f + 0.55f * color[k] : color[k] * 0.55f) : l.rgb[w][k] / 255.0f;
+      if (l.drift) turnHue(c, lavaTurn);
+      if (w == 2) for (float& v : c) v *= 0.44f * waxShape[3] * waxShape[3];
+      for (int k = 0; k < 3; k++) waxed[w][k] += (c[k] - waxed[w][k]) * move;
     }
-    static const float OWN[3][3] = {{.07f, 0, .11f}, {1, .13f, .02f}, {1, .5f, .06f}};  // liquid, wax, hot wax
+    float x[MOST_BLOBS], y[MOST_BLOBS], size[MOST_BLOBS], big = 0.55f + 0.9f * waxShape[0];
+    float all = 0;
+    for (float v : there) all += v;
+    big *= sqrtf(fminf(1, 8.5f / (all * big * big + 0.01f)));  // lots of big ones share the space, or the lamp would be full
+    for (int b = 0; b < MOST_BLOBS; b++) {
+      x[b] = 7.5f + 4.2f * wave(lavaClock, 0.07 + b * 0.013, b * 2.4);
+      float lift = wave(lavaClock, 0.16 + b * 0.027, b * 1.9);
+      y[b] = 7.5f - 8.5f * lift * (1.35f - 0.35f * lift * lift);  // lingers at the top and bottom
+      size[b] = (2.1f + 0.35f * (b % 3) + 0.25f * wave(lavaClock, 0.4, b)) * big * ease(there[b]);
+    }
     for (int i = 0; i < PIXELS; i++) {
       float px = i % N, py = i / N, field = 0;
-      for (int b = 0; b < BLOBS; b++) {
+      for (int b = 0; b < MOST_BLOBS; b++) {
+        if (size[b] < 0.01f) continue;
         float dx = px - x[b], dy = (py - y[b]) * 0.85f;
         field += size[b] * size[b] / (dx * dx + dy * dy + 0.6f);
       }
-      float wax = ease((field - 0.75f) / 0.6f), hot = ease((field - 1.6f) / 2.5f) * (0.35f + 0.65f * py / (N - 1));
-      float c[3];
-      for (int k = 0; k < 3; k++) {
-        float back = followColor ? color[k] * 0.06f : OWN[0][k], mid = followColor ? color[k] * 0.75f : OWN[1][k];
-        float top = followColor ? 0.45f + 0.55f * color[k] : OWN[2][k];
-        c[k] = (back + (mid - back) * wax + (top - mid) * wax * hot) * f;
-      }
+      float wax = ease((field - 0.75f) / 0.6f), hot = fminf(1, ease((field - 1.6f) / 2.5f) * (0.35f + 0.65f * py / (N - 1)) * 2 * waxShape[2]), c[3];
+      for (int k = 0; k < 3; k++) c[k] = (waxed[2][k] + (waxed[0][k] - waxed[2][k]) * wax + (waxed[1][k] - waxed[0][k]) * wax * hot) * f;
       addPlain(i, c[0], c[1], c[2]);
     }
   }

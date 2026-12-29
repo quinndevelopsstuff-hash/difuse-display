@@ -60,6 +60,10 @@ One to three orbs that live on the panel. Each has energy, boredom and a need fo
 
 Settings, LED panel, Demo plays a reel to film: a short one of about 35 seconds or the full one of about a minute and a half. The panel is dark for 10 seconds first, and again at the end. It ignores night mode, and afterwards everything goes back to how it was. A tap ends it.
 
+## Lava lamp
+
+Its page has ready-made looks, a color for the wax, the hot wax and the liquid, and sliders for the number of blobs, their size, the speed, the heat and the liquid's glow. The colors can also drift by themselves.
+
 ## Clock
 
 Settings, Clock face switches between rings and digital numbers, with the hour on top and the minutes below. The seconds go around the edge, ticking or smooth.
