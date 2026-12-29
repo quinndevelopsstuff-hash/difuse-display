@@ -151,6 +151,7 @@ inline float blob(float x, float y, float cx, float cy, float w) {
 #include "arcade.h"
 #include "worlds.h"
 #include "tank.h"
+#include "demo.h"
 
 // What Ask Difuse can say. page.h has the same list. The first group means yes, then no, then who knows.
 constexpr int YESES = 5, NOES = 5, ANSWERS = 13;
@@ -253,6 +254,33 @@ class Difuse {
   City city;
   Scuffle scuffle;
   Tank orbs;
+
+  // The demo borrows the settings and gives them all back. Nothing it does gets saved.
+  int demo = 0;  // 0 is off, 1 the short one, 2 the full one
+  float demoLeft(double t) const { return demo ? fmaxf(0, DEMO_DARK + demoCues()[demoCount() - 1].at - (float)(t - demoFrom)) : 0; }
+  bool demoWaits(double t) const { return demo && t - demoFrom < DEMO_DARK; }
+  void startDemo(int which, double t) {
+    endDemo(t);
+    endGame();
+    was = {mode_ == ASLEEP || mode_ == STOPPING, cycling, digital, timerHidden, (int)current, eyeKind, hue, saturation, {}};
+    memcpy(was.tune, tune, sizeof tune);
+    orbsWere = orbs;
+    demo = which == 1 ? 1 : 2; demoFrom = t; cue = 0;
+    cycling = digital = false; timerHidden = true;
+    tune[STORM_SHOW] = tune[FIRE_SHOW] = 100; tune[STORM_RANDOM] = tune[FIRE_RANDOM] = 0; tune[STORM_RAIN] = 55; tune[STORM_FLASH] = 85; tune[STORM_FAR] = 15; tune[STORM_OFTEN] = 0;
+    mode_ = ASLEEP; act = NO_ACT;
+    memset(fade, 0, sizeof fade); fade[CLOCK] = 1; timerFade = gameFade = actFade = greetFade = 0;
+  }
+  void endDemo(double t) {
+    if (!demo) return;
+    demo = 0; act = NO_ACT;
+    cycling = was.cycling; digital = was.digital; timerHidden = was.timerHidden; eyeKind = was.kind; hue = was.hue; saturation = was.saturation;
+    memcpy(tune, was.tune, sizeof tune);
+    orbs = orbsWere;
+    if (was.asleep) mode_ = ASLEEP;
+    else { mode_ = RUNNING; since = t - 60; }
+    show((Display)was.display, t);
+  }
   float hourNow = -1;  // 0 to 24, or below 0 before the time is known
   // Where the sun is, or a guess from the clock until the location is worked out
   float sunNow() const { if (skyKnown) return sunAt; if (hourNow < 0) return 1.5f; float h = hourNow - 6.5f; if (h < 0) h += 24; return h < 12 ? h / 12 : h / 12; }
@@ -296,6 +324,7 @@ class Difuse {
   void render(double t, float hour, float minute) {
     float dt = last < 0 ? 0 : fminf(0.1f, (float)(t - last));
     last = t;
+    if (demo) stepDemo(t);
     step((float)(t - since), t);
 
     if (timerTo >= 0 && t >= timerTo) { timerTo = -1; flareAt = t; }
@@ -366,7 +395,7 @@ class Difuse {
     }
     float bursts = mode_ == ASLEEP ? 0 : fade[FIREWORKS] * clamp01(level.core);
     // The address waits until Difuse is awake and has nothing better to do
-    bool greets = greeting && mode_ == RUNNING && game == NO_GAME && !timing;
+    bool greets = greeting && !demo && mode_ == RUNNING && game == NO_GAME && !timing;
     if (greets && greetFade <= 0) scroll = 0;
     greetFade = clamp01(greetFade + (greets ? dt : -dt) / 0.8f);
     if (greetFade > 0) { cover(greetFade); bursts *= 1 - greetFade; drawLine(address, scroll, dt, greetFade, nullptr); }
@@ -374,7 +403,7 @@ class Difuse {
     gameFade = clamp01(gameFade + (game != NO_GAME ? dt : -dt) / 0.5f);
     if (gameFade > 0) { cover(gameFade); bursts *= 1 - gameFade; drawGame(t, gameFade); }
     // Now and then the eyes pop up over something else. Not over words, the timer or a game, and never at night.
-    bool room = peeks && mode_ == RUNNING && current != EYES && current != TEXT && current != FLOOD && !(current == LIGHTNING && stormOutside()) && !(current == CANDLE && tune[CANDLE_SHOW] < 50) && !(current == FIRE && tune[FIRE_SHOW] < 50) && !timing && !night && !party && !greeting && game == NO_GAME && act == NO_ACT;
+    bool room = peeks && !demo && mode_ == RUNNING && current != EYES && current != TEXT && current != FLOOD && !(current == LIGHTNING && stormOutside()) && !(current == CANDLE && tune[CANDLE_SHOW] < 50) && !(current == FIRE && tune[FIRE_SHOW] < 50) && !timing && !night && !party && !greeting && game == NO_GAME && act == NO_ACT;
     if (room && (peekIn -= dt) <= 0) { react(PEEK, t); peekIn = nextPeek(); }
     if (act != NO_ACT && t - actAt > (act == CHEER ? 2.8 : act == DROOP ? 3.2 : act == PEEK ? 3.7 : act == ASK ? ASK_THINK + ASK_NOD + (answerFits ? 3.5 : (answer.columns + N) / ASK_PACE) : act == ZZZ ? 6 : 4.5)) act = NO_ACT;
     if (mode_ != RUNNING) act = NO_ACT;
@@ -394,9 +423,49 @@ class Difuse {
     float beam = mode_ == ASLEEP ? 0 : fade[FLOOD] * clamp01(level.core) * (1 - greetFade) * (1 - gameFade) * (1 - partyFade) * (actFade > 0 && acting != PEEK ? 1 - actFade : 1);
     float open = mode_ == ASLEEP ? 0 : (1 - greetFade) * (1 - gameFade) * (1 - partyFade) * (actFade > 0 && acting != PEEK ? 1 - actFade : 1);
     finish(beam, open);
+    if (demo && (t - demoFrom < DEMO_DARK || mode_ == ASLEEP)) memset(out, 0, sizeof out);  // really dark, for a clean cut
   }
 
  private:
+  struct Was { bool asleep, cycling, digital, timerHidden; int display; EyeKind kind; float hue, saturation; uint8_t tune[TUNES]; } was = {};
+  Tank orbsWere;
+  double demoFrom = 0;
+  int cue = 0;
+  const Cue* demoCues() const { return demo == 1 ? DEMO_SHORT : DEMO_FULL; }
+  int demoCount() const { return demo == 1 ? sizeof DEMO_SHORT / sizeof(Cue) : sizeof DEMO_FULL / sizeof(Cue); }
+  void stepDemo(double t) {
+    if (flareAt >= 0) { endDemo(t); return; }  // the focus timer is done, and that matters more
+    night = false; nightMix = redMix = 0; dusk = 1;  // for the camera
+    while (demo && t - demoFrom >= DEMO_DARK + demoCues()[cue].at) {
+      const Cue& c = demoCues()[cue++];
+      switch (c.what) {
+        case WAKE: current = CLOCK; wake(t); break;
+        case SHOW:
+          show((Display)c.a, t);
+          if (c.a == ORBARIUM) orbs.perform();
+          break;
+        case SKIP_TO: if (current == NOVA) novaAge = c.a / 10.0f; if (current == HYPERSPACE) jumpAt = c.a / 10.0f; break;
+        case BLINK: blinkAge = 0; blinkIn = 4; lookIn = 1.5f; goalX = goalY = 0; mood = CALM; moodIn = 9; break;
+        case KIND: {  // changes while the eyes are shut
+          static const struct { EyeKind kind; float hue; } OTHERS[3] = {{CAT, 42}, {CYCLOPS, 145}, {ROUND, 260}};
+          int n = 0;
+          eyeKind = was.kind; hue = was.hue; saturation = was.saturation;
+          for (auto& o : OTHERS) if (o.kind != was.kind && n++ == c.a) { eyeKind = o.kind; hue = o.hue; saturation = 100; }
+          tripKind = eyeKind;
+          break;
+        }
+        case EXPLORE: if (trip == HOME) tripLeft = 0.91f; shortTrip = true; break;
+        case CRUMB: orbs.treat(); break;
+        case BALL: orbs.change(3, 1); break;
+        case STRIKE: strike(); break;
+        case REACT: react((Act)c.a, t); break;
+        case SLEEP_NOW: from = level; mode_ = STOPPING; since = t; break;
+        case THE_END: endDemo(t); break;
+      }
+    }
+  }
+  bool shortTrip = false;
+
   struct Levels { float core = 0, outer = 0, ring = -1; };
   Mode mode_ = ASLEEP;
   Display current = CLOCK;
@@ -1193,7 +1262,7 @@ class Difuse {
     if (trip != ROAM || far < 1) tripLeft -= dt;
     if (trip == HOME) {
       if (before > 0.9f && tripLeft <= 0.9f) {  // first a look at where to go
-        legs = roll() < 0.5f ? 3 : 6; nextPlace();
+        legs = shortTrip || roll() < 0.5f ? 3 : 6; shortTrip = false; nextPlace();
         float away = fmaxf(1, hypotf(toX - 7.5f, toY - 7.5f));
         goalX = (toX - 7.5f) / away; goalY = (toY - 7.5f) / away * 0.85f; lookIn = 1.2f; mood = CALM; moodIn = 5;
         float x = toX, y = toY; toX = toY = 7.5f; nextX = x; nextY = y;

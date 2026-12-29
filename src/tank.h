@@ -623,6 +623,22 @@ struct Tank {
     if (ball.y > 14) { ball.y = 14; ball.vy = -fabsf(ball.vy) * 0.85f; }
   }
 
+  // For the demo: everyone awake and in the mood, and a crumb where nobody is
+  void perform() {
+    if (!ready) start();
+    for (int n = 0; n < set.count; n++) { orb[n].spark = 0.95f; orb[n].bored = 0.6f; orb[n].joy = 0.3f; orb[n].dim = 0; begin(n, IDLE, 0.4f + 0.8f * roll()); }
+    for (auto& c : crumb) c.there = false;
+  }
+  void treat() {
+    float best = -1, x = 7.5f, y = 7.5f;
+    for (int k = 0; k < 12; k++) {
+      float a = 2.5f + 10 * roll(), b = 2.5f + 10 * roll(), d = 99;
+      for (int n = 0; n < set.count; n++) d = fminf(d, hypotf(orb[n].x - a, orb[n].y - b));
+      if (d > best) { best = d; x = a; y = b; }
+    }
+    bool toy = set.toy; set.toy = 0; feed(x, y); set.toy = toy;  // a crumb, not a kick
+  }
+
   // Only the LEDs around a spot, since the rest stay dark anyway
   template <class F> static void around(float x, float y, float r, F f) {
     int x0 = (int)fmaxf(0, ceilf(x - r)), x1 = (int)fminf(N - 1, floorf(x + r)), y0 = (int)fmaxf(0, ceilf(y - r)), y1 = (int)fminf(N - 1, floorf(y + r));

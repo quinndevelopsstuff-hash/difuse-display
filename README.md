@@ -56,6 +56,10 @@ A blue orb and an orange one that wander, chase, crash, sulk and make up. Orange
 
 One to three orbs that live on the panel. Each has energy, boredom and a need for company, a character you set, and feelings about the others that build up over time and survive a restart. Those decide what it does next: explore, play tag, dance, nap, or keep to itself. Tap the picture on its page to drop a crumb of light. Bold ones race for it, shy ones wait and watch. You can name them, throw in a ball, and raise one from a baby, which takes a week. Over time they pick a favorite place, friend and time of day. Happy ones bounce, grumpy ones sag and go dim, and excited ones flicker.
 
+## Demo
+
+Settings, LED panel, Demo plays a reel to film: a short one of about 35 seconds or the full one of about a minute and a half. The panel is dark for 10 seconds first, and again at the end. It ignores night mode, and afterwards everything goes back to how it was. A tap ends it.
+
 ## Clock
 
 Settings, Clock switches between rings and digital numbers, with the hour on top and the minutes below.

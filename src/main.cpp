@@ -29,7 +29,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.51";
+const char* VERSION_NAME = "0.52";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -538,7 +538,7 @@ void shareStatus(bool timeKnown) {
   j += ",\"tune\":[";
   for (int i = 0; i < TUNES; i++) j += (i ? "," : "") + String((int)difuse.tune[i]);
   j += "],\"fadeIn\":" + String(fadeAt ? std::max(1, (int)(fadeAt - seconds())) : 0);
-  j += ",\"border\":" + String(difuse.border);
+  j += ",\"border\":" + String(difuse.border) + ",\"demo\":" + String((int)ceilf(difuse.demoLeft(seconds()))) + ",\"demoWaits\":" + String(difuse.demoWaits(seconds()) ? 1 : 0) + ",\"demoIs\":" + String(difuse.demo);
   const Tank& orbs = difuse.orbs;
   j += ",\"orbs\":{\"count\":" + String((int)orbs.set.count) + ",\"pace\":" + String((int)orbs.set.pace) + ",\"tail\":" + String((int)orbs.set.tail) + ",\"undo\":" + String(orbs.canUndo ? 1 : 0) + ",\"one\":[";
   for (int n = 0; n < 3; n++) {  // color, size, bold, lively, social, what it's doing, with whom, mood, hours old or -1 when grown, favorite place, time and friend
@@ -619,7 +619,7 @@ void checkTouch(double t) {
   }
   if (e == TouchSpot::NOTHING) return;
   auto tell = [](char what) { Command c = {what, 0}; xQueueSend(commands, &c, 0); };  // the same as the page's buttons
-  if (difuse.party) { if (e == TouchSpot::TAP) tell('p'); return; }
+  if (difuse.party || difuse.demo) { if (e == TouchSpot::TAP) tell('p'); return; }
   if (difuse.mode() != RUNNING) { difuse.wake(t); return; }
   if (e == TouchSpot::HOLD) tell('o');
   if (e == TouchSpot::DOUBLE_TAP) difuse.react((Act)(LOVE + esp_random() % (COOL - LOVE + 1)), t);
@@ -754,6 +754,11 @@ void loop() {
 
   Command c;
   while (xQueueReceive(commands, &c, 0) == pdTRUE) {
+    if (c.what == 'O') { if (c.value) difuse.startDemo(c.value, t); else difuse.endDemo(t); continue; }
+    if (difuse.demo && c.what != 'b' && c.what != 'K') {  // touching anything ends the demo
+      difuse.endDemo(t);
+      if (c.what == 'p') continue;
+    }
     bool other = c.what == 'd' || c.what == 'f' || c.what == 'I' || c.what == 'a' || c.what == 'p' || (c.what == 'o' && !c.value) || (c.what == 'S' && c.value);
     if (other && (difuse.party || difuse.game != NO_GAME)) {  // choosing something else ends the fireworks or the game
       if (difuse.party) partyOver = true;
@@ -877,7 +882,8 @@ void loop() {
   { time_t clock = time(nullptr); difuse.orbs.now = clock > 1700000000 ? clock : 0; }
   static double friendsAt = 0;  // friendships change all the time, so they're only saved now and then
   if (t > friendsAt || restarting) { friendsAt = t + 1800; if (difuse.orbs.keep(10)) saveAt = t; }
-  if (saveAt && (t >= saveAt || restarting)) {
+  if (restarting) difuse.endDemo(t);
+  if (saveAt && !difuse.demo && (t >= saveAt || restarting)) {  // the demo's settings aren't yours
     prefs.putInt("bright", lroundf(difuse.brightness * 100)); prefs.putInt("hue", difuse.hue); prefs.putInt("sat", difuse.saturation); prefs.putInt("warmth", difuse.warmth);
     prefs.putInt("border", difuse.border);
     prefs.putBytes("tune", difuse.tune, sizeof difuse.tune);
@@ -945,7 +951,7 @@ void loop() {
     if (difuse.ants.changed && t - antsSavedAt > 1800) { saveAnts(); antsSavedAt = t; }
     bool newYear = local.tm_mon == 0 && local.tm_mday == 1 && at < 2;  // the first two minutes of the year
     if (!newYear) partyOver = false;
-    if (newYear && !partyOver && !difuse.party) difuse.endGame();
+    if (newYear && !partyOver && !difuse.party) { difuse.endDemo(t); difuse.endGame(); }
     difuse.party = newYear && !partyOver;
     difuse.night = nightMode && (nightFrom <= nightTo ? at >= nightFrom && at < nightTo : at >= nightFrom || at < nightTo);
   }
