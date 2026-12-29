@@ -1,6 +1,6 @@
 # Difuse
 
-A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on a Waveshare ESP32-S3-Zero, with a web page at `http://difuse.local` and updates over WiFi. It has 30 displays, including your own drawing, photos and text, a floodlight, an ambiance page for storms, candles, fire and fireflies, a focus timer and night mode.
+A desk light with a 16x16 LED panel behind a smooth 3D-printed front. It runs on a Waveshare ESP32-S3-Zero, with a web page at `http://difuse.local` and updates over WiFi. It has 30 displays, including your own drawing, photos and text, a floodlight, an ambiance page for storms, candles, fire and fireflies, alarms, timers, a stopwatch and night mode.
 
 ## Update it
 
@@ -32,7 +32,7 @@ In Displays, tap Draw, then Text to show a message of up to 60 letters, numbers 
 
 Two robot eyes that look around, blink, and now and then get happy, curious, sleepy or surprised. Every few seconds they melt together into a glowing orb, fly around the panel, open up small somewhere for a look, and come back. They use the color you pick. Settings, Character has six of them: robot, round, cat, cyclops, angry and sleepy. It can also light up the edge of the panel as a border.
 
-They also cheer or droop when a game ends, and keep you company inside the ring of the focus timer.
+They also cheer or droop when a game ends, and keep you company inside the ring of a timer.
 
 The buttons under the brightness slider send a feeling, like love, mad, dizzy or cool. With Peek-a-boo on, the eyes sometimes pop up at the bottom of another display and duck back down. Not at night.
 
@@ -62,7 +62,9 @@ Settings, LED panel, Demo plays a reel to film: a short one of about 35 seconds 
 
 ## Clock
 
-Settings, Clock switches between rings and digital numbers, with the hour on top and the minutes below.
+Settings, Clock face switches between rings and digital numbers, with the hour on top and the minutes below. The seconds go around the edge, ticking or smooth.
+
+The Clock tab has up to 8 alarms, a stopwatch with laps, and up to 3 timers. They run on Difuse, so closing the page doesn't stop them, and they survive a restart. Each alarm and timer can end with a flash, a pulse, the eyes, fireworks or a sweep, in any color. Alarms can also be a sunrise that starts 10 minutes early. On the touch spot, any tap stops a timer. For an alarm, one tap snoozes for 9 minutes and two taps stop it. Alarms ignore night mode's brightness. There is no speaker, so don't make it your only alarm.
 
 ## Touch spot
 

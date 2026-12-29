@@ -29,7 +29,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.52";
+const char* VERSION_NAME = "0.53";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -84,6 +84,8 @@ String sharedStatus = "{}";
 double seconds() { return esp_timer_get_time() / 1e6; }
 
 // ---------- commands from the page ----------
+struct ClockOrder { char text[140]; };  // like T,-1,300000,1,0,0|Tea
+QueueHandle_t clockOrders;
 struct Command { char what; int value; uint32_t when = 0; };  // when: for a tap, the moment it was made
 QueueHandle_t commands;
 
@@ -443,6 +445,28 @@ esp_err_t takeName(httpd_req_t* r) {  // POST /name?n=0 with the orb's name as t
   xSemaphoreGive(lock);
   return httpd_resp_send(r, "ok", 2);
 }
+String whole(double v) { char text[24]; snprintf(text, sizeof text, "%.0f", v); return text; }  // for numbers that get big
+String sharedClock;  // alarms, timers and the stopwatch, for the page. Times are in the board's own milliseconds.
+esp_err_t sendClock(httpd_req_t* r) {
+  xSemaphoreTake(lock, portMAX_DELAY);
+  String copy = sharedClock;
+  xSemaphoreGive(lock);
+  copy += ",\"ms\":" + whole(seconds() * 1000) + "}";
+  httpd_resp_set_type(r, "application/json");
+  httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+  return httpd_resp_send(r, copy.c_str(), copy.length());
+}
+esp_err_t takeClock(httpd_req_t* r) {  // POST /clock with an order as the body
+  ClockOrder o = {};
+  if (!r->content_len || r->content_len >= sizeof o.text) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Not an order");
+  for (size_t got = 0; got < r->content_len;) {
+    int n = httpd_req_recv(r, o.text + got, r->content_len - got);
+    if (n <= 0) return ESP_FAIL;
+    got += n;
+  }
+  if (xQueueSend(clockOrders, &o, 0) != pdTRUE) return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR, "Busy");
+  return httpd_resp_send(r, "ok", 2);
+}
 esp_err_t sendHeard(httpd_req_t* r) {  // GET /heard, asked for a few times a second while a phone plays the sounds
   char text[120];
   int at = snprintf(text, sizeof text, "[");
@@ -498,6 +522,8 @@ void startServer() {
   route("/pi", HTTP_POST, takePi);
   route("/place", HTTP_POST, takePlace);
   route("/name", HTTP_POST, takeName);
+  route("/clock", HTTP_GET, sendClock);
+  route("/clock", HTTP_POST, takeClock);
 }
 
 String quoted(const String& s) {
@@ -508,6 +534,36 @@ String quoted(const String& s) {
     o += (uint8_t)c < 32 ? ' ' : c;
   }
   return o + "\"";
+}
+
+void shareClock(double t) {
+  const Clocks& c = difuse.clocks;
+  auto ending = [](const Ending& e) { return "[" + String((int)e.style) + "," + String(e.rgb[0] << 16 | e.rgb[1] << 8 | e.rgb[2]) + "," + String((int)e.lasts) + "]"; };
+  auto ms = [](double s) { return whole(s * 1000); };
+  String j = "{\"rev\":" + whole(c.rev) + ",\"alarms\":[";
+  bool first = true;
+  for (int i = 0; i < Clocks::ALARMS; i++) {
+    auto& a = c.s.alarm[i];
+    if (!a.used) continue;
+    j += String(first ? "" : ",") + "{\"i\":" + String(i) + ",\"on\":" + String((int)a.on) + ",\"h\":" + String((int)a.hour) + ",\"m\":" + String((int)a.minute) + ",\"days\":" + String((int)a.days);
+    j += ",\"due\":" + whole(a.due) + ",\"snoozed\":" + whole(a.snoozed) + ",\"end\":" + ending(a.end) + ",\"name\":" + quoted(a.name) + "}";
+    first = false;
+  }
+  j += "],\"timers\":[";
+  first = true;
+  for (int i = 0; i < Clocks::TIMERS; i++) {
+    auto& k = c.s.timer[i];
+    if (!k.state) continue;
+    j += String(first ? "" : ",") + "{\"i\":" + String(i) + ",\"state\":" + String((int)k.state) + ",\"total\":" + whole(k.total) + ",\"ends\":" + ms(t + c.timerLeft(i, t)) + ",\"left\":" + ms(c.timerLeft(i, t));
+    j += ",\"end\":" + ending(k.end) + ",\"name\":" + quoted(k.name) + "}";
+    first = false;
+  }
+  j += "],\"watch\":{\"on\":" + String((int)c.s.watch.running) + ",\"ms\":" + ms(c.watched(t)) + ",\"at\":" + ms(t) + ",\"laps\":[";
+  for (int i = 0; i < c.s.watch.laps; i++) j += (i ? "," : "") + whole(c.s.watch.lap[i]);
+  j += "]}";
+  xSemaphoreTake(lock, portMAX_DELAY);
+  sharedClock = j;
+  xSemaphoreGive(lock);
 }
 
 std::atomic<int> wifiDrops{0};  // times it lost WiFi since it started
@@ -538,6 +594,9 @@ void shareStatus(bool timeKnown) {
   j += ",\"tune\":[";
   for (int i = 0; i < TUNES; i++) j += (i ? "," : "") + String((int)difuse.tune[i]);
   j += "],\"fadeIn\":" + String(fadeAt ? std::max(1, (int)(fadeAt - seconds())) : 0);
+  const Clocks& clocks = difuse.clocks;
+  j += ",\"clock\":" + whole(clocks.rev) + ",\"watchShown\":" + String(difuse.showingWatch() ? 1 : 0) + ",\"smooth\":" + String(difuse.smooth ? 1 : 0);
+  j += ",\"ring\":" + String((int)clocks.ring.kind) + ",\"ringIs\":" + String(clocks.ring.index) + ",\"ringStyle\":" + String((int)clocks.ring.end.style) + ",\"ringEarly\":" + String(clocks.early(seconds()) ? 1 : 0) + ",\"ringName\":" + quoted(clocks.ringName());
   j += ",\"border\":" + String(difuse.border) + ",\"demo\":" + String((int)ceilf(difuse.demoLeft(seconds()))) + ",\"demoWaits\":" + String(difuse.demoWaits(seconds()) ? 1 : 0) + ",\"demoIs\":" + String(difuse.demo);
   const Tank& orbs = difuse.orbs;
   j += ",\"orbs\":{\"count\":" + String((int)orbs.set.count) + ",\"pace\":" + String((int)orbs.set.pace) + ",\"tail\":" + String((int)orbs.set.tail) + ",\"undo\":" + String(orbs.canUndo ? 1 : 0) + ",\"one\":[";
@@ -613,17 +672,21 @@ void checkTouch(double t) {
   touchNow = constrain((int)(touch.strength * 100), 0, 999);
   difuse.restartRing = fmaxf(0, fminf(1, (touch.heldFor() - 3) / (TouchSpot::LONG - 3)));  // fills up as a warning. Letting go stops it.
   if (e == TouchSpot::LONG_HOLD) { restarting = true; return; }
-  if (difuse.arcade() && !difuse.arcadeOver()) {  // it's a button for the games, too
+  if (difuse.arcade() && !difuse.arcadeOver() && !difuse.clocks.ringing()) {  // it's a button for the games, too
     if (touch.justPressed) { difuse.stillPlaying(t); if (difuse.game == STACKER || difuse.game == BLOCKS) difuse.playArcade(difuse.game == STACKER ? 0 : 2); }
     return;
   }
   if (e == TouchSpot::NOTHING) return;
   auto tell = [](char what) { Command c = {what, 0}; xQueueSend(commands, &c, 0); };  // the same as the page's buttons
+  if (difuse.clocks.ringing()) {  // timers stop with any touch. An alarm snoozes with one tap, and only stops with two.
+    if (difuse.clocks.ring.kind == Clocks::ALARM && e != TouchSpot::DOUBLE_TAP) difuse.clocks.snooze(t); else difuse.clocks.stop(t);
+    return;
+  }
   if (difuse.party || difuse.demo) { if (e == TouchSpot::TAP) tell('p'); return; }
   if (difuse.mode() != RUNNING) { difuse.wake(t); return; }
   if (e == TouchSpot::HOLD) tell('o');
   if (e == TouchSpot::DOUBLE_TAP) difuse.react((Act)(LOVE + esp_random() % (COOL - LOVE + 1)), t);
-  if (e == TouchSpot::TAP && difuse.game == NO_GAME && !difuse.showingTimer()) difuse.next(t);
+  if (e == TouchSpot::TAP && difuse.game == NO_GAME) { if (difuse.showingTimer() || difuse.showingWatch()) difuse.pick(difuse.display(), t); else difuse.next(t); }
 }
 
 // The ant farm, kept through restarts. While it was off, the ants went on digging.
@@ -683,6 +746,7 @@ void setup() {
   Serial.begin(115200);
   lock = xSemaphoreCreateMutex();
   commands = xQueueCreate(16, sizeof(Command));
+  clockOrders = xQueueCreate(8, sizeof(ClockOrder));
   prefs.begin("reactor");  // the old name. Changing it would lose the saved settings.
   difuse.brightness = prefs.getInt("bright", 70) / 100.0f;
   difuse.hue = prefs.getInt("hue", 207);
@@ -720,6 +784,11 @@ void setup() {
   difuse.warmth = constrain(prefs.getInt("warmth", 50), 0, 100);
   difuse.border = constrain(prefs.getInt("border", 0), -1, 0xffffff);
   prefs.getBytes("tune", difuse.tune, sizeof difuse.tune);
+  {
+    static Clocks::Saved saved;  // too big for the stack
+    if (prefs.getBytes("clock", &saved, sizeof saved) == sizeof saved) difuse.clocks.load(saved, seconds());
+  }
+  difuse.smooth = prefs.getInt("smooth", 0);
   TankSetup orbs;
   if (prefs.getBytes("orbs", &orbs, sizeof orbs) >= 27 && orbs.fine()) difuse.orbs.set = orbs;  // 27 is a save from 0.50
   for (auto& v : difuse.tune) v = std::min<uint8_t>(v, 100);
@@ -751,6 +820,15 @@ void loop() {
   double t = seconds();
   float dt = fminf(0.1f, (float)(t - last));
   last = t;
+
+  ClockOrder order;
+  while (xQueueReceive(clockOrders, &order, 0) == pdTRUE) {
+    if (order.text[0] != 'V' && order.text[0] != 'R') difuse.endDemo(t);
+    difuse.clocks.order(order.text, t);
+    if (order.text[0] == 'T') difuse.showOver(Difuse::ON_TIMER, t);
+    if (order.text[0] == 'W' && atoi(order.text + 2)) difuse.showOver(Difuse::ON_WATCH, t);
+    if (order.text[0] == 'S') difuse.showOver(atoi(order.text + 2) ? Difuse::ON_WATCH : Difuse::ON_TIMER, t);
+  }
 
   Command c;
   while (xQueueReceive(commands, &c, 0) == pdTRUE) {
@@ -807,7 +885,8 @@ void loop() {
     if (c.what == 'h' || c.what == 'k') { difuse.hue = constrain(c.value, 0, 360); saveAt = t + 2; }
     if (c.what == 's') { difuse.saturation = constrain(c.value, 0, 100); saveAt = t + 2; }
     if (c.what == 'P') { panelOn = c.value; prefs.putInt("panelOn", panelOn); }
-    if (c.what == 'S') { if (c.value > 0) difuse.startTimer(constrain(c.value, 1, 180) * 60, t); else difuse.stopTimer(t); }
+    if (c.what == 'S') { if (c.value > 0) { difuse.stopTimer(); difuse.clocks.startTimer(-1, constrain(c.value, 1, 180) * 60000, Ending(), "", t); difuse.showOver(Difuse::ON_TIMER, t); } else difuse.stopTimer(); }
+    if (c.what == 'q') { difuse.smooth = c.value; prefs.putInt("smooth", difuse.smooth); }
     if (c.what == 'N') { nightMode = c.value; prefs.putInt("night", nightMode); }
     if (c.what == 'R') { difuse.redTint = c.value; prefs.putInt("redTint", difuse.redTint); }
     if (c.what == 'U') { nightFrom = constrain(c.value, 0, 1439); prefs.putInt("nightFrom", nightFrom); }
@@ -843,7 +922,7 @@ void loop() {
     difuse.endGame();
     difuse.cycling = false;
     difuse.wake(t);
-    if (difuse.display() != DRAWING || difuse.showingTimer()) difuse.pick(DRAWING, t);
+    if (difuse.display() != DRAWING || difuse.over != Difuse::PLAIN) difuse.pick(DRAWING, t);
   }
   if (saveDrawingAt && (t > saveDrawingAt || restarting)) { prefs.putBytes("drawing", difuse.drawing, sizeof difuse.drawing); saveDrawingAt = 0; }
   if (pictured) {
@@ -852,7 +931,7 @@ void loop() {
       difuse.endGame();
       difuse.cycling = false;
       difuse.wake(t);
-      if (difuse.display() != PHOTOS || difuse.showingTimer()) difuse.pick(PHOTOS, t);
+      if (difuse.display() != PHOTOS || difuse.over != Difuse::PLAIN) difuse.pick(PHOTOS, t);
       difuse.showPhoto(photoShown, t);
     } else if (difuse.display() == PHOTOS) difuse.show(CLOCK, t);  // the last one is gone
   }
@@ -864,7 +943,7 @@ void loop() {
       difuse.endGame();
       difuse.cycling = false;
       difuse.wake(t);
-      if (difuse.display() != TEXT || difuse.showingTimer()) difuse.pick(TEXT, t);
+      if (difuse.display() != TEXT || difuse.over != Difuse::PLAIN) difuse.pick(TEXT, t);
     } else if (difuse.display() == TEXT) difuse.show(CLOCK, t);
   }
   // Until someone opens the page for the first time, Difuse shows its address once it's on WiFi. After 10 minutes it gives up until the next start.
@@ -883,6 +962,15 @@ void loop() {
   static double friendsAt = 0;  // friendships change all the time, so they're only saved now and then
   if (t > friendsAt || restarting) { friendsAt = t + 1800; if (difuse.orbs.keep(10)) saveAt = t; }
   if (restarting) difuse.endDemo(t);
+  static double saveClockAt = 0;
+  if (difuse.clocks.dirty && !saveClockAt) saveClockAt = t + 1;
+  if (saveClockAt && (t > saveClockAt || restarting)) {
+    difuse.clocks.save(t);
+    prefs.putBytes("clock", &difuse.clocks.s, sizeof difuse.clocks.s);
+    saveClockAt = 0;
+  }
+  static uint32_t sharedRev = 0;
+  if (difuse.clocks.rev != sharedRev) { sharedRev = difuse.clocks.rev; shareClock(t); }
   if (saveAt && !difuse.demo && (t >= saveAt || restarting)) {  // the demo's settings aren't yours
     prefs.putInt("bright", lroundf(difuse.brightness * 100)); prefs.putInt("hue", difuse.hue); prefs.putInt("sat", difuse.saturation); prefs.putInt("warmth", difuse.warmth);
     prefs.putInt("border", difuse.border);
@@ -934,6 +1022,7 @@ void loop() {
 
   float hour = -1, minute = -1;
   difuse.night = false;
+  difuse.unixNow = timeKnown ? now.tv_sec + now.tv_usec / 1e6 : 0;
   if (timeKnown) {
     tm local;
     localtime_r(&now.tv_sec, &local);
@@ -942,6 +1031,7 @@ void loop() {
     int at = local.tm_hour * 60 + local.tm_min;
     difuse.hourNow = at / 60.0f;
     difuse.secondNow = std::min(59, local.tm_sec);  // 60 on a leap second
+    difuse.secondPart = now.tv_usec / 1e6f;
     static double antsSavedAt = t;
     if (antsLeftAt) {
       uint32_t away = now.tv_sec > (time_t)antsLeftAt ? (uint32_t)now.tv_sec - antsLeftAt : 0;

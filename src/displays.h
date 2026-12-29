@@ -152,6 +152,7 @@ inline float blob(float x, float y, float cx, float cy, float w) {
 #include "worlds.h"
 #include "tank.h"
 #include "demo.h"
+#include "clock.h"
 
 // What Ask Difuse can say. page.h has the same list. The first group means yes, then no, then who knows.
 constexpr int YESES = 5, NOES = 5, ANSWERS = 13;
@@ -167,6 +168,8 @@ class Difuse {
   bool night = false;
   float nightBrightness = 0.2f;
   int secondNow = 0;     // 0 to 59, for the digital clock's edge
+  float secondPart = 0;  // and how far into it, 0 to 1
+  bool smooth = false;   // the edge glides instead of ticking
   // The floodlight: one color, as bright as the power limit allows, day or night
   uint8_t flood[3] = {255, 255, 255};
   int warmth = 50;       // for white: 0 is cool, 100 is like a candle
@@ -177,7 +180,7 @@ class Difuse {
   // What a phone needs to play along: how close and bright the last strike was, how long ago, and how strong the rest is
   struct Heard { int display, strikes, ago, near, flash, rain, fire, flies, dusk; bool outside; };
   Heard heard() {
-    bool on = mode_ == RUNNING && ambient(current) && game == NO_GAME && !showingTimer() && !party;
+    bool on = mode_ == RUNNING && ambient(current) && game == NO_GAME && !showingTimer() && !showingWatch() && !clocks.ringing() && !party;
     return {on ? (int)current : -1, strikes, (int)(fminf(strikeAge, 99) * 1000), (int)(strikeNear * 100), (int)(strikeFlash * 100), (int)(fmaxf(0, rainNow) * 100), (int)dial[FIRE_SIZE], (int)dial[FLY_COUNT], (int)(dusk * 100), stormOutside()};
   }
   static bool ambient(int d) { return d == LIGHTNING || d == CANDLE || d == FIRE || d == FIREFLIES; }
@@ -227,16 +230,20 @@ class Difuse {
   Mode mode() const { return mode_; }
   Display display() const { return current; }
   void wake(double t) { if (mode_ == ASLEEP || mode_ == STOPPING) { mode_ = BOOTING; since = t; } }
-  void sleep(double t) { if (mode_ == BOOTING || mode_ == RUNNING) { from = level; mode_ = STOPPING; since = t; stopTimer(t); } }
+  void sleep(double t) { if (mode_ == BOOTING || mode_ == RUNNING) { from = level; mode_ = STOPPING; since = t; over = PLAIN; } }  // timers go on
   void toggle(double t) { mode_ == ASLEEP || mode_ == STOPPING ? wake(t) : sleep(t); }
   void show(Display d, double t) { current = d == ORB ? EYES : d; shownAt = t; }
-  void pick(Display d, double t) { timerHidden = true; show(d, t); }  // someone chose it, so it covers the timer
+  void pick(Display d, double t) { over = PLAIN; show(d, t); }  // someone chose it, so it covers the timer
 
-  // Focus timer: the ring drains, then the core flares. It shows until someone picks a display, and flares anyway.
-  void startTimer(float seconds, double t) { wake(t); timerFrom = t; timerTo = t + seconds; timerHidden = false; flareAt = -1; }
-  void stopTimer(double t) { timerTo = flareAt = -1; shownAt = t; }
-  bool showingTimer() const { return flareAt >= 0 || (timerTo >= 0 && !timerHidden); }
-  float timerLeft(double t) const { return timerTo < 0 ? 0 : fmaxf(0, (float)(timerTo - t)); }
+  // Alarms, timers and the stopwatch. A timer's ring drains, and at the end it does what was chosen for it.
+  Clocks clocks;
+  double unixNow = 0;       // seconds since 1970, or 0 before that's known
+  enum Over { PLAIN, ON_TIMER, ON_WATCH } over = PLAIN;  // shown instead of the display, until someone picks one
+  void showOver(Over o, double t) { wake(t); over = o; }
+  void stopTimer() { for (int i = 0; i < Clocks::TIMERS; i++) if (clocks.s.timer[i].state) clocks.cancelTimer(i); }
+  bool showingTimer() const { return over == ON_TIMER && clocks.nextTimer(last) >= 0; }
+  bool showingWatch() const { return over == ON_WATCH && clocks.watchOn(); }
+  float timerLeft(double t) const { int n = clocks.nextTimer(t); return n < 0 ? 0 : (float)clocks.timerLeft(n, t); }
 
   void shuffle(uint32_t seed) { dice = seed | 1; }  // so it plays out differently after every start
 
@@ -262,19 +269,19 @@ class Difuse {
   void startDemo(int which, double t) {
     endDemo(t);
     endGame();
-    was = {mode_ == ASLEEP || mode_ == STOPPING, cycling, digital, timerHidden, (int)current, eyeKind, hue, saturation, {}};
+    was = {mode_ == ASLEEP || mode_ == STOPPING, cycling, digital, over, (int)current, eyeKind, hue, saturation, {}};
     memcpy(was.tune, tune, sizeof tune);
     orbsWere = orbs;
     demo = which == 1 ? 1 : 2; demoFrom = t; cue = 0;
-    cycling = digital = false; timerHidden = true;
+    cycling = digital = false; over = PLAIN;
     tune[STORM_SHOW] = tune[FIRE_SHOW] = 100; tune[STORM_RANDOM] = tune[FIRE_RANDOM] = 0; tune[STORM_RAIN] = 55; tune[STORM_FLASH] = 85; tune[STORM_FAR] = 15; tune[STORM_OFTEN] = 0;
     mode_ = ASLEEP; act = NO_ACT;
-    memset(fade, 0, sizeof fade); fade[CLOCK] = 1; timerFade = gameFade = actFade = greetFade = 0;
+    memset(fade, 0, sizeof fade); fade[CLOCK] = 1; timerFade = watchFade = gameFade = actFade = greetFade = 0;
   }
   void endDemo(double t) {
     if (!demo) return;
     demo = 0; act = NO_ACT;
-    cycling = was.cycling; digital = was.digital; timerHidden = was.timerHidden; eyeKind = was.kind; hue = was.hue; saturation = was.saturation;
+    cycling = was.cycling; digital = was.digital; over = was.over; eyeKind = was.kind; hue = was.hue; saturation = was.saturation;
     memcpy(tune, was.tune, sizeof tune);
     orbs = orbsWere;
     if (was.asleep) mode_ = ASLEEP;
@@ -327,10 +334,10 @@ class Difuse {
     if (demo) stepDemo(t);
     step((float)(t - since), t);
 
-    if (timerTo >= 0 && t >= timerTo) { timerTo = -1; flareAt = t; }
-    if (flareAt >= 0 && t - flareAt > 9) { flareAt = -1; shownAt = t; }
-    bool timing = mode_ == RUNNING && showingTimer();
-    if (mode_ != STOPPING) timerFade = clamp01(timerFade + (timing ? dt : -dt) / 0.8f);
+    clocks.step(t, unixNow);
+    bool timer = mode_ == RUNNING && showingTimer(), watch = mode_ == RUNNING && showingWatch(), timing = timer || watch;
+    if (over != PLAIN && !timing && mode_ == RUNNING && !(over == ON_TIMER && clocks.ring.kind == Clocks::TIMER)) { over = PLAIN; shownAt = t; }  // it's over, so the display gets its full turn
+    if (mode_ != STOPPING) { timerFade = clamp01(timerFade + (timer ? dt : -dt) / 0.8f); watchFade = clamp01(watchFade + (watch ? dt : -dt) / 0.8f); }
     nightMix = clamp01(nightMix + (night ? dt : -dt) / 4);
     redMix = clamp01(redMix + (night && redTint ? dt : -dt) / 4);
 
@@ -377,6 +384,7 @@ class Difuse {
       else if (textFits) drawBig(bigText, textColor, fade[TEXT] * clamp01(level.core));
       else drawLine(message, textScroll, dt, fade[TEXT] * clamp01(level.core), textColor);
       if (timerFade > 0) drawTimer(t, timerFade * clamp01(level.core));
+      if (watchFade > 0) drawWatch(t, dt, watchFade * clamp01(level.core));
       redden(redMix);
       // From here on, displays that need their colors
       if (fade[WIFI_MAP] > 0) drawWifi(t, fade[WIFI_MAP] * clamp01(level.core));
@@ -413,6 +421,8 @@ class Difuse {
     else if (actFade > 0) { cover(actFade); bursts *= 1 - actFade; drawAct(t, actFade); if (acting != ASK) drawBorder(0, fade[EYES] * actFade); redden(redMix * actFade); }
     partyFade = clamp01(partyFade + (party ? dt : -dt) / 1.5f);
     if (partyFade > 0) { cover(partyFade); bursts = fmaxf(bursts, partyFade); }
+    float popping = drawRing(t, dt);
+    bursts = fmaxf(bursts * (1 - ringFade), popping);
     if (bursts > 0) drawFireworks(dt, bursts);
     // Anything on top of the floodlight covers it, like the fireworks above
     if (restartRing > 0) for (int s = 0; s < EDGE; s++) {  // one LED at a time around the edge, brighter as it closes
@@ -427,14 +437,13 @@ class Difuse {
   }
 
  private:
-  struct Was { bool asleep, cycling, digital, timerHidden; int display; EyeKind kind; float hue, saturation; uint8_t tune[TUNES]; } was = {};
+  struct Was { bool asleep, cycling, digital; Over over; int display; EyeKind kind; float hue, saturation; uint8_t tune[TUNES]; } was = {};
   Tank orbsWere;
   double demoFrom = 0;
   int cue = 0;
   const Cue* demoCues() const { return demo == 1 ? DEMO_SHORT : DEMO_FULL; }
   int demoCount() const { return demo == 1 ? sizeof DEMO_SHORT / sizeof(Cue) : sizeof DEMO_FULL / sizeof(Cue); }
   void stepDemo(double t) {
-    if (flareAt >= 0) { endDemo(t); return; }  // the focus timer is done, and that matters more
     night = false; nightMix = redMix = 0; dusk = 1;  // for the camera
     while (demo && t - demoFrom >= DEMO_DARK + demoCues()[cue].at) {
       const Cue& c = demoCues()[cue++];
@@ -473,8 +482,6 @@ class Difuse {
   Levels level, from;
   double since = 0, shownAt = 0, last = -1;
   float fade[DISPLAYS] = {1}, timerFade = 0, nightMix = 0;
-  double timerFrom = -1, timerTo = -1, flareAt = -1;
-  bool timerHidden = false;
   float color[3] = {0, 0.55f, 1};
   float radius[PIXELS], angle[PIXELS], rgb[PIXELS][3];
 
@@ -544,27 +551,51 @@ class Difuse {
     }
   }
 
-  void drawDigital(float dt, float minute, float f) {
+  // The line around the edge, gliding. at goes from 0 to 60, and each LED fades in as the front reaches it.
+  void drawSmooth(float at, float* flow, float dt, float f, bool fresh) {
+    for (int s = 0; s < EDGE; s++) {
+      float on = clamp01(at - s), head = at > s ? expf(-(at - s) / 1.6f) : 0;
+      flow[s] = fresh || on >= flow[s] ? on : fmaxf(on, flow[s] - dt / 0.7f);  // a full ring melts away at the new minute
+      float v = f * flow[s] * (0.2f + 0.22f * head);
+      add(edgeSpot(s), v * 0.09f, v * 0.5f, v);
+    }
+  }
+  float glide[EDGE] = {};  // the clock's
+  // Two numbers of up to two digits, one above the other
+  void drawNumbers(int top, int low, float (*ink)[10], float dt, float f, bool fresh) {
     static const char* const DIGIT[10][6] = {{".####.", "##..##", "##..##", "##..##", "##..##", ".####."}, {"..##..", ".###..", "..##..", "..##..", "..##..", ".####."},
       {".####.", "##..##", "....##", "..###.", ".##...", "######"}, {"#####.", "....##", ".####.", "....##", "....##", "#####."}, {"##..##", "##..##", "##..##", "######", "....##", "....##"},
       {"######", "##....", "#####.", "....##", "....##", "#####."}, {".####.", "##....", "#####.", "##..##", "##..##", ".####."}, {"######", "....##", "...##.", "..##..", "..##..", "..##.."},
       {".####.", "##..##", ".####.", "##..##", "##..##", ".####."}, {".####.", "##..##", "##..##", ".#####", "....##", ".####."}};
-    int h = (int)hourNow % 12, m = std::min(59, (int)(minute * 60));
-    if (h == 0) h = 12;
-    int want[4] = {h / 10, h % 10, m / 10, m % 10};
-    bool fresh = fade[CLOCK] < 0.05f;
-    drawSeconds(dt, f, fresh);
+    int want[4] = {top / 10 % 10, top % 10, low / 10, low % 10};
     for (int p = 0; p < 4; p++) for (int d = 0; d < 10; d++) {
       float to = d == want[p] && !(p == 0 && d == 0);  // no zero in front of the hour
       ink[p][d] = fresh ? to : ink[p][d] + (to - ink[p][d]) * clamp01(dt * 5);
       if (ink[p][d] < 0.01f) continue;
-      int left = p < 2 && h < 10 ? 5 : p % 2 ? 9 : 1, top = p < 2 ? 1 : 9;
+      int left = p < 2 && top < 10 ? 5 : p % 2 ? 9 : 1, up = p < 2 ? 1 : 9;
       for (int y = 0; y < 6; y++) for (int x = 0; x < 6; x++) if (DIGIT[d][y][x] == '#') {
         float v = f * ink[p][d];
-        if (p < 2) add((top + y) * N + left + x, v * 0.09f, v * 0.09f, v);
-        else addPlain((top + y) * N + left + x, v * 0.62f, v * 0.56f, v * 0.46f);
+        if (p < 2) add((up + y) * N + left + x, v * 0.09f, v * 0.09f, v);
+        else addPlain((up + y) * N + left + x, v * 0.62f, v * 0.56f, v * 0.46f);
       }
     }
+  }
+  void drawDigital(float dt, float minute, float f) {
+    int h = (int)hourNow % 12;
+    bool fresh = fade[CLOCK] < 0.05f;
+    if (smooth) drawSmooth(secondNow + secondPart, glide, dt, f, fresh); else drawSeconds(dt, f, fresh);
+    drawNumbers(h ? h : 12, std::min(59, (int)(minute * 60)), ink, dt, f, fresh);
+  }
+
+  // The stopwatch: minutes over seconds, or hours over minutes after an hour. The edge goes around once a minute.
+  float watchFade = 0, watchInk[4][10] = {}, watchGlide[EDGE] = {};
+  void drawWatch(double t, float dt, float f) {
+    double at = clocks.watched(t);
+    int all = (int)at;
+    bool fresh = watchFade < 0.05f, stopped = !clocks.s.watch.running;
+    f *= stopped ? 0.75f + 0.25f * wave(t, 2.4) : 1;
+    drawSmooth((float)fmod(at, 60), watchGlide, dt, f, fresh);
+    if (all < 3600) drawNumbers(all / 60, all % 60, watchInk, dt * 2, f, fresh); else drawNumbers(all / 3600 % 100, all / 60 % 60, watchInk, dt, f, fresh);
   }
 
   void drawClock(double t, float hour, float minute, float f) {
@@ -1950,40 +1981,108 @@ class Difuse {
     for (int i = 0; i < PIXELS; i++) if (radius[i] < 1.8f) addPlain(i, v, v, v);
   }
 
+  // The timer that ends next: its ring drains. With company on, the eyes sit in the middle.
   void drawTimer(double t, float f) {
-    bool flaring = flareAt >= 0;
-    float left = flaring || timerTo < 0 ? 0 : (float)((timerTo - t) / (timerTo - timerFrom));
-    float flare = 0;
-    if (flaring) { float s = (float)(t - flareAt); flare = sinf(fmodf(s, 1.8f) / 1.8f * (float)M_PI); flare *= flare; }
-    float calm = flaring ? 1 : 0.5f + 0.1f * wave(t, 1.05), size = 2 + 4.5f * flare;
+    int n = clocks.nextTimer(t);
+    if (n >= 0) { timerPart = (float)(clocks.timerLeft(n, t) * 1000 / fmaxf(1, clocks.s.timer[n].total)); timerPaused = clocks.s.timer[n].state == Clocks::PAUSED; }
+    float rest = timerPaused ? 0.45f + 0.15f * wave(t, 2) : 1;
     for (int i = 0; i < PIXELS; i++) {
-      float d = radius[i], lit = clamp01((left - angle[i]) * 40 + 0.5f);
-      float ring = flaring ? 0 : clamp01(1.3f - fabsf(d - 6.6f)) * (lit * 0.88f + 0.05f);
-      float core = clamp01(size + 1 - d) * calm, hot = clamp01(size * 0.7f - d) * 0.25f * calm;
-      if (focusEyes) core = hot = 0;
-      else if (flaring) { core = expf(-(d * d) / (size * size)) * (0.15f + 0.85f * flare); hot = expf(-(d * d) / 5) * flare * 0.8f; }
+      float d = radius[i], lit = clamp01((timerPart - angle[i]) * 40 + 0.5f);
+      float ring = clamp01(1.3f - fabsf(d - 6.6f)) * (lit * 0.88f * rest + 0.05f), calm = 0.5f + 0.1f * wave(t, 1.05);
+      float core = focusEyes ? 0 : clamp01(3 - d) * calm, hot = focusEyes ? 0 : clamp01(1.4f - d) * 0.25f * calm;
       add(i, f * hot, f * ((ring + core) * 0.55f + hot), f * (ring + core + hot));
     }
     if (!focusEyes) return;
     Look l;
-    if (flaring) {  // time is up
-      float s = (float)(t - flareAt);
-      l.happy = ease(s / 0.3f);
-      l.hop = 0.6f - 1.7f * fabsf(sinf(s * 5)) * l.happy;
-      sparkle(s, f * l.happy);
-      paintEyes(l, f, 0.6f + 0.4f * ease(s / 0.6f));
-      return;
-    }
     // They read along with your work, and look up at you now and then
     float step = (float)fmod(t, 4.8), line = -0.6f, up = (float)fmod(t, 27);
     for (int k = 1; k < 5; k++) line += 0.3f * ease((step - k * 0.8f) / 0.1f);
     line -= 1.2f * ease((step - 4.65f) / 0.15f);
     up = ease((up - 24) / 0.15f) * (1 - ease((up - 26.4f) / 0.15f));
+    if (timerPaused) { line = 0; up = 1; }  // waiting for you
     l.x = line * (1 - up);
     l.y = 0.6f * (1 - up);
-    l.happy = 0.75f * up * ease((float)(fmod(t, 27) - 24.8) / 0.2f);
+    l.happy = timerPaused ? 0 : 0.75f * up * ease((float)(fmod(t, 27) - 24.8) / 0.2f);
     l.open = (0.72f + 0.28f * up) * blinkEvery(t, 5.7f);
     paintEyes(l, f * 0.55f, 0.6f);
+  }
+  float timerPart = 0;
+  bool timerPaused = false;
+
+  // The end of a timer or an alarm. It goes over everything else, even while Difuse is asleep.
+  // Alarms are as bright as the power allows. Timers keep to the night's brightness.
+  float ringFade = 0, ringStrong = 0, wash[PIXELS][3];
+  bool washed = false;
+  Clocks::Ring ringer;  // what was ringing, so it can fade out
+  float drawRing(double t, float dt) {  // how much of the fireworks it wants
+    washed = false;
+    bool on = clocks.ringing();
+    if (on) { ringer = clocks.ring; if (demo) endDemo(t); }
+    ringFade = clamp01(ringFade + (on ? dt / (ringer.shine > t ? 3 : 0.3f) : -dt / 0.5f));
+    ringStrong = ringer.strong ? ringFade : 0;
+    if (ringFade <= 0) return 0;
+    cover(ringFade);
+    const Ending& e = ringer.end;
+    float s = (float)(t - ringer.from), c[3], f = ringFade;
+    if (!(e.rgb[0] | e.rgb[1] | e.rgb[2])) memcpy(c, color, sizeof c);
+    else if (e.rgb[0] == 255 && e.rgb[1] == 255 && e.rgb[2] == 255) { c[0] = 0.86f; c[1] = 1; c[2] = 0.68f; }  // white, as measured on this panel
+    else { float top = fmaxf(e.rgb[0], fmaxf(e.rgb[1], e.rgb[2])); for (int k = 0; k < 3; k++) c[k] = e.rgb[k] / top; }
+    if (e.style == BURSTS) return f;
+    if (e.style == LOOK || (e.style == PULSE && focusEyes && !ringer.strong)) {
+      float keep[3]; memcpy(keep, color, sizeof keep); memcpy(color, c, sizeof c);
+      Look l;
+      if (e.style == PULSE) {  // the eyes from the timer are happy for you
+        float flare = sinf(fmodf(s, 1.8f) / 1.8f * (float)M_PI), size = 2 + 4.5f * flare * flare;
+        for (int i = 0; i < PIXELS; i++) { float v = f * 0.3f * flare * flare * expf(-(radius[i] * radius[i]) / (size * size * 2)); add(i, 0, v * 0.55f, v); }
+        l.happy = ease(s / 0.3f); l.hop = 0.6f - 1.7f * fabsf(sinf(s * 5)) * l.happy;
+        sparkle(s, f * l.happy);
+        paintEyes(l, f, 0.6f + 0.4f * ease(s / 0.6f));
+      } else {  // they wake up, look for you, and jump when they find you
+        float r = s < 1.6f ? 9 : fmodf(s - 1.6f, 4.4f);
+        l.open = s < 1.6f ? 0.45f * ease((s - 0.2f) / 0.7f) + 0.55f * ease((s - 1.2f) / 0.2f) : blinkEvery(s, 3.1f);
+        if (s >= 1.6f) {
+          l.x = -ease(r / 0.12f) + 2 * ease((r - 0.8f) / 0.12f) - ease((r - 1.6f) / 0.12f); l.y = -0.3f * ease(r / 0.12f) * (1 - ease((r - 1.6f) / 0.12f));
+          float found = ease((r - 1.75f) / 0.1f) * (1 - ease((r - 4.2f) / 0.15f));
+          l.surprised = found * (1 - ease((r - 2.4f) / 0.2f)); l.happy = found * ease((r - 2.4f) / 0.2f);
+          l.hop = -2.2f * fabsf(sinf((r - 1.75f) * 6)) * found;
+        }
+        paintEyes(l, f);
+      }
+      memcpy(color, keep, sizeof keep);
+      return 0;
+    }
+    washed = true;
+    float level = f;
+    if (!ringer.strong) { float now = brightness + (fminf(brightness, nightBrightness) - brightness) * nightMix; level *= now * now; }
+    // What each LED may add up to when all of them are on, so slow changes peak right at the power limit instead of flattening out early
+    constexpr float FULL = LED_AMP_LIMIT / (AMP_PER_CHANNEL * PIXELS);
+    if (e.style == SUNRISE) {
+      static const float SKY[5][3] = {{1, .03f, 0}, {1, .13f, .003f}, {1, .34f, .02f}, {1, .62f, .13f}, {.95f, .88f, .42f}};
+      float p = ringer.shine > ringer.dawn ? clamp01((float)((t - ringer.dawn) / (ringer.shine - ringer.dawn))) : 1, at = p * 3.999f, mix = at - (int)at;
+      float strong = 0.01f + 0.99f * p * p, after = (float)(t - ringer.shine);
+      if (after > 0) strong *= 0.86f + 0.14f * cosf(fmodf(after, 4) / 4 * 2 * (float)M_PI);
+      float sky[3], sum = 0;
+      for (int k = 0; k < 3; k++) sum += sky[k] = SKY[(int)at][k] * (1 - mix) + SKY[(int)at + 1][k] * mix;
+      strong *= fminf(1, FULL / sum * (2.4f - 1.4f * p));  // only a part of the panel is lit at first
+      for (int i = 0; i < PIXELS; i++) {  // it comes up from the bottom
+        float x = i % N - 7.5f, y = i / N - (17.5f - 10 * p), d = sqrtf(x * x * 0.55f + y * y), glow = expf(-d / (3 + 14 * p)), v = level * strong * (glow + (1 - glow) * p * p);
+        for (int k = 0; k < 3; k++) wash[i][k] = v * sky[k];
+      }
+      return 0;
+    }
+    float turn = fmodf(s / 1.15f, 1), beat;
+    if (e.style == FLASH) { float p = fmodf(s, 0.62f); beat = ease(p / 0.03f) * (1 - ease((p - 0.27f) / 0.05f)); }  // 1.6 a second. More than 3 can set off seizures.
+    else { beat = sinf(fmodf(s, 1.8f) / 1.8f * (float)M_PI); beat *= beat; if (e.style == PULSE) level *= fminf(1, FULL * 1.6f / (c[0] + c[1] + c[2])); }
+    for (int i = 0; i < PIXELS; i++) {
+      float v;
+      if (e.style == FLASH) v = beat;
+      else if (e.style == SWEEP) {
+        float x = fabsf(i % N - 7.5f), y = fabsf(i / N - 7.5f), edge = clamp01(fmaxf(x, y) - 4.7f), behind = fmodf(turn - angle[i] + 1, 1);
+        v = edge * (expf(-behind * 4.5f) + (behind > 0.97f ? (behind - 0.97f) / 0.03f : 0)) + (1 - edge) * 0.1f * beat;
+      } else v = beat * (0.3f + 0.7f * expf(-(radius[i] * radius[i]) / 50));
+      for (int k = 0; k < 3; k++) wash[i][k] = level * v * c[k];
+    }
+    return 0;
   }
 
   // The floodlight's color, with the strongest part at full
@@ -2001,9 +2100,11 @@ class Difuse {
 
   // Brightness, then the power limit, then whole numbers for the LEDs. The floodlight skips the first, but never the second.
   void finish(float beam, float open) {
+    beam *= 1 - ringFade; open *= 1 - ringFade;
     float now = brightness + (fminf(brightness, nightBrightness) - brightness) * nightMix;
     now += (fmaxf(brightness, 0.8f) - now) * partyFade;  // New Year's is never dim
-    float scale = now * now * dusk, sum = 0;
+    now += (fmaxf(brightness, 0.85f) - now) * ringStrong;  // and neither is an alarm
+    float scale = now * now * fmaxf(dusk, ringFade), sum = 0;
     for (auto& p : rgb) for (float& v : p) { v = clamp01(v) * scale; sum += v; }
     if (beam > 0) {
       float c[3];
@@ -2016,10 +2117,14 @@ class Difuse {
       sum = 0;
       for (int i = 0; i < PIXELS; i++) for (int k = 0; k < 3; k++) { rgb[i][k] = fminf(1, rgb[i][k] + roomLight[i][k] * free); sum += rgb[i][k]; }
     }
+    if (washed) {
+      sum = 0;
+      for (int i = 0; i < PIXELS; i++) for (int k = 0; k < 3; k++) { rgb[i][k] = fminf(1, rgb[i][k] + wash[i][k]); sum += rgb[i][k]; }
+    }
     amps = sum * AMP_PER_CHANNEL;
     float cut = amps > LED_AMP_LIMIT ? LED_AMP_LIMIT / amps : 1;
     amps *= cut;
-    if (roomLit && beam <= 0) {
+    if ((roomLit && beam <= 0) || washed) {
       // Dim light over the whole panel falls between two levels. A fixed pattern decides which LEDs round up, so
       // slow changes switch one LED at a time instead of making the picture crawl.
       static const uint8_t ORDER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};

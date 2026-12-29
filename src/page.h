@@ -56,6 +56,12 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 #feelings{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:14px;padding:10px;border-radius:28px;background:var(--card)}#feelings button{height:50px;padding:0;border-radius:22px;background:none;font-size:27px;line-height:1}#feelings button:active{background:var(--key);transform:scale(1.15)}
 #tank{margin-bottom:8px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}#orbInks{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));margin:2px -4px}#orbInks button{height:44px;padding:0;background:none;display:grid;place-items:center}#orbInks i{width:min(28px,7.500vw);aspect-ratio:1;border-radius:50%}#orbInks [aria-pressed=true] i{box-shadow:0 0 0 3px var(--card),0 0 0 5px #fff}#orbHue::-webkit-slider-runnable-track{height:14px;border-radius:7px;background:linear-gradient(90deg,red,#ff0,#0f0,#0ff,#00f,#f0f,red)}#orbHue::-moz-range-track{height:14px;border-radius:7px;background:linear-gradient(90deg,red,#ff0,#0f0,#0ff,#00f,#f0f,red)}#orbHue::-webkit-slider-thumb{margin-top:-7px}
 #orbWho{display:grid;gap:10px;margin:14px 0}#orbWho button{display:flex;align-items:center;gap:14px;min-height:64px;padding:8px 18px;border-radius:26px;background:var(--card);text-align:left}#orbWho [aria-pressed=true]{box-shadow:inset 0 0 0 3px #fff}#orbWho i{flex:none;width:30px;height:30px;border-radius:50%}#orbName{flex:1;width:0;max-width:210px}#d-orbs .line small{display:block;font-size:14px;color:var(--dim)}#orbWho em[hidden]{display:none}#orbWho em{margin-left:auto;font-style:normal;font-size:14px;padding:5px 12px;border-radius:14px;background:var(--key)}#orbWho small{display:block;font-size:14px;color:#dcdde5;min-height:19px}
+#clockTabs{margin-bottom:16px}#clockTabs button{flex:1;padding:0}.alarm{display:flex;align-items:center;gap:12px;padding:0 20px 0 0}.alarm .open{flex:1;min-width:0;text-align:left;background:none;padding:14px 0 14px 20px;border-radius:28px 0 0 28px}.alarm b{font-size:38px;line-height:1.1;font-weight:500}.alarm small,.timer small{display:block;font-size:14px;color:#dcdde5;overflow:hidden;text-overflow:ellipsis}.alarm.off b,.alarm.off small{color:var(--dim)}
+#watchNum{font-size:clamp(52px,17vw,72px);font-weight:500;text-align:center;margin:44px 0 40px;font-variant-numeric:tabular-nums}.fast{color:#3fd07c}.slow{color:#ff6b5e}#laps{padding:4px 20px}#laps span{font-variant-numeric:tabular-nums}.wideKey{width:100%;min-height:52px;border-radius:26px;background:var(--key);font-weight:500}.wideKey small{display:block;font-size:13px;color:#dcdde5}#watchShow{margin-bottom:14px}.keys .big{height:62px;border-radius:31px}#p-watch #lap{background:var(--key)}
+.timer{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.timer>div{grid-column:1/-1}.timer b{font-size:44px;line-height:1.1;font-weight:500;font-variant-numeric:tabular-nums}#timerList+#newTimer #dial{margin-top:18px}.nameIn{flex:1;width:0!important;max-width:210px}.rowKey{width:100%;background:none;padding:0;border-top:1px solid #2f313e}
+#alarmAt{display:block;width:100%;height:84px;font-size:46px;text-align:center;border-radius:24px;margin-bottom:14px}#alarmDays{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}#alarmDays button{padding:0;aspect-ratio:1;border-radius:50%;background:var(--key);font-weight:500}#alarmDays [aria-pressed=true]{background:#fff;color:var(--bg)}.styles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.styles button{padding:0;height:50px;font-size:15px}
+.inks{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));margin:2px -6px}.inks button{height:44px;padding:0;background:none;display:grid;place-items:center}.inks i{width:min(26px,7vw);aspect-ratio:1;border-radius:50%}.inks [aria-pressed=true] i{box-shadow:0 0 0 3px var(--card),0 0 0 5px #fff}.hue::-webkit-slider-runnable-track{height:14px!important;border-radius:7px;background:linear-gradient(90deg,red,#ff0,#0f0,#0ff,#00f,#f0f,red)!important}.hue::-moz-range-track{height:14px;background:linear-gradient(90deg,red,#ff0,#0f0,#0ff,#00f,#f0f,red)!important}.hue::-webkit-slider-thumb{margin-top:-7px!important}
+#ring{position:fixed;z-index:50;left:0;right:0;bottom:calc(var(--low) + 74px);width:calc(100% - 40px);max-width:420px;margin:auto;display:flex;align-items:center;gap:8px;padding:12px 12px 12px 20px;border-radius:30px;background:#3a3c4d;box-shadow:0 8px 30px #000a}#ring[hidden]{display:none}#ring div{flex:1;min-width:0}#ring b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ring small{display:block;font-size:14px;color:#dcdde5}#ring button{flex:none;height:46px;padding:0 16px;border-radius:23px;font-weight:500;background:var(--key)}#ring .white{background:#fff}
 #demos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:4px}#demos[hidden]{display:none}#demos button{min-height:64px;border-radius:24px;background:#fff;color:var(--bg)}#demos small{font-size:14px}#demoStop{width:100%;height:56px;border-radius:28px;background:var(--key);font-weight:500}
 #edges{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));margin:0 -6px 12px}#edges button{height:44px;padding:0;background:none;display:grid;place-items:center}#edges i{width:min(26px,7vw);aspect-ratio:1;border-radius:50%}#edges [aria-pressed=true] i{box-shadow:0 0 0 3px var(--card),0 0 0 5px #fff}#edges .none{border:2px solid #777a8c;background:linear-gradient(135deg,#0000 46%,#777a8c 46% 54%,#0000 54%)}#edgeMatch{width:100%;height:50px;border-radius:25px;background:var(--key);font-weight:500}#edgeMatch[aria-pressed=true]{background:#fff;color:var(--bg)}#kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}#kinds button{height:56px;padding:0}
 #gameSay{text-align:center;min-height:23px;margin-bottom:14px}#pads{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}#pads button{height:clamp(56px,10.5vh,110px);border-radius:26px;background:var(--c);opacity:.28;transition:opacity .12s}#pads.on button{opacity:.62}#pads button.lit,#pads.on button:active{opacity:1}
@@ -161,9 +167,19 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 <div class="card" id="warmBox"><label for="warm" style="display:flex;justify-content:space-between"><span>Warmth</span><span id="warmNow"></span></label><input id="warm" type="range" min="0" max="100" value="50"></div>
 <div class="keys" style="margin:0"><button class="white" id="lightOn">Turn on</button></div></div></section>
 
-<section class="view" id="focus" hidden><h1 tabindex="-1">Focus</h1>
-<div id="dial" role="slider" tabindex="0" aria-label="Focus minutes" aria-valuemin="5" aria-valuemax="90"><svg viewBox="0 0 290 290" aria-hidden="true"><circle cx="145" cy="145" r="130" stroke="#2a2c38"/><circle id="arc" cx="145" cy="145" r="130" stroke="#fff" pathLength="100" stroke-dasharray="28 100" transform="rotate(-90 145 145)"/></svg><div><div id="mins">25</div><div class="dim" id="unit">minutes</div></div></div>
-<div class="keys" id="keys"></div><button class="big white" id="start">Start</button></section>
+<section class="view" id="time" hidden><div class="head" style="margin-bottom:14px"><h1 tabindex="-1">Clock</h1><button class="round white" id="addAlarm" style="width:46px;height:46px" aria-label="Add an alarm"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></svg></button></div>
+<div class="two" id="clockTabs" role="group" aria-label="Which clock"><button data-k="alarms">Alarms</button><button data-k="watch">Stopwatch</button><button data-k="timers">Timers</button></div>
+<div id="p-alarms"><div id="alarmList"></div><p class="dim small" style="margin:14px 4px 0">Difuse has no speaker, so alarms are light only. Keep one with sound for anything important. On the touch spot, one tap snoozes and two taps stop.</p></div>
+<div id="p-watch" hidden><div id="watchNum" role="timer">0:00.00</div><div class="keys" style="margin-bottom:16px"><button class="big" id="lap">Lap</button><button class="big white" id="watchGo">Start</button></div><button class="wideKey" id="watchShow" hidden>Show it on Difuse</button><ol class="card" id="laps" hidden></ol></div>
+<div id="p-timers" hidden><div id="timerList"></div><div id="newTimer">
+<div id="dial" role="slider" tabindex="0" aria-label="Timer minutes" aria-valuemin="1" aria-valuemax="180"><svg viewBox="0 0 290 290" aria-hidden="true"><circle cx="145" cy="145" r="130" stroke="#2a2c38"/><circle id="arc" cx="145" cy="145" r="130" stroke="#fff" pathLength="100" stroke-dasharray="28 100" transform="rotate(-90 145 145)"/></svg><div><div id="mins">25</div><div class="dim" id="unit">minutes</div></div></div>
+<div class="keys" id="keys" style="margin-bottom:14px"></div><div class="card" style="margin-bottom:14px"><label class="line"><span>Name</span><input class="nameIn" id="timerName" type="text" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Timer"></label><button class="line rowKey" id="timerEnd"><span>When it ends</span><span class="dim" id="timerEndSay"></span></button></div><button class="big white" id="start">Start</button></div></div></section>
+
+<section class="view" id="d-alarm" hidden><h1 tabindex="-1" id="alarmTitle" style="margin-bottom:14px">Alarm</h1>
+<div class="card"><input id="alarmAt" type="time" value="07:00" aria-label="Time"><div id="alarmDays" role="group" aria-label="Repeat on"></div><p class="dim small" id="alarmDaysSay" style="text-align:center;margin:10px 0 4px"></p><label class="line"><span>Name</span><input class="nameIn" id="alarmName" type="text" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Alarm"></label></div>
+<div class="endBox" data-for="alarm"></div><button class="big white" id="alarmSave" style="margin-top:14px">Save</button><button class="wideKey" id="alarmDrop" style="margin-top:10px">Delete alarm</button></section>
+<section class="view" id="d-ending" hidden><h1 tabindex="-1" style="margin-bottom:14px">When it ends</h1><div class="endBox" data-for="timer"></div></section>
+<div id="ring" role="alert" hidden><div><b id="ringName"></b><small id="ringSay"></small></div><button id="ringLater">Snooze</button><button class="white" id="ringStop">Stop</button></div>
 
 <section class="view" id="settings" hidden><h1 tabindex="-1" style="margin-bottom:16px">Settings</h1><div class="grid" id="sets"></div>
 <p class="card" id="install" hidden style="margin-top:14px"><b>Get the app</b><span class="dim">In Safari, tap Share, then Add to Home Screen. Keep Open as Web App on.</span></p></section>
@@ -179,15 +195,16 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 <div class="card" style="margin-top:16px"><div class="line"><label for="hue">Any color</label><button class="act" id="blue">Difuse blue</button></div><input id="hue" type="range" min="0" max="360" value="207"></div>
 <div class="card"><label class="line">Use it for lava, rain, fire and ripples<input id="follow" type="checkbox"></label></div></section>
 
-<section class="view" id="d-clock" hidden><h1 tabindex="-1" style="margin-bottom:16px">Clock</h1>
+<section class="view" id="d-clock" hidden><h1 tabindex="-1" style="margin-bottom:16px">Clock face</h1>
 <div class="shot"><canvas id="c5" width="480" height="480"></canvas></div>
-<div class="keys" id="faces" role="group" aria-label="Clock style"><button class="flip" data-i="0" aria-pressed="false">Rings</button><button class="flip" data-i="1" aria-pressed="false">Digital</button></div></section>
+<div class="keys" id="faces" role="group" aria-label="Clock style"><button class="flip" data-i="0" aria-pressed="false">Rings</button><button class="flip" data-i="1" aria-pressed="false">Digital</button></div>
+<div class="card" id="secondsRow" hidden><div class="line"><span>Seconds</span><div class="two" id="secondsKeys" role="group" aria-label="Seconds"><button data-v="0">Ticking</button><button data-v="1">Smooth</button></div></div></div></section>
 
 <section class="view" id="d-eyes" hidden><h1 tabindex="-1" style="margin-bottom:16px">Character</h1>
 <div class="shot"><canvas id="c4" width="480" height="480"></canvas></div>
 <div id="kinds" role="group" aria-label="Character"></div>
 <div class="card" style="margin-top:14px"><div class="line"><span>Border</span><span class="dim small" id="edgeSay"></span></div><div id="edges" role="group" aria-label="Border color"></div><button id="edgeMatch" aria-pressed="false">Match the eyes</button></div>
-<div class="card" style="margin-top:14px"><label class="line">Keep me company in Focus<input id="buddy" type="checkbox"></label><label class="line">Peek-a-boo<select id="peek"><option value="0">Off</option><option value="1">Rarely</option><option value="2">Sometimes</option><option value="3">Often</option></select></label><div class="line"><span class="dim small" id="peekSay"></span><button class="act" id="boo">Try it</button></div></div></section>
+<div class="card" style="margin-top:14px"><label class="line">Keep me company in Timers<input id="buddy" type="checkbox"></label><label class="line">Peek-a-boo<select id="peek"><option value="0">Off</option><option value="1">Rarely</option><option value="2">Sometimes</option><option value="3">Often</option></select></label><div class="line"><span class="dim small" id="peekSay"></span><button class="act" id="boo">Try it</button></div></div></section>
 
 <section class="view" id="d-touch" hidden><h1 tabindex="-1" style="margin-bottom:16px">Touch spot</h1>
 <div class="card"><label class="line">Touch spot<select id="feel"><option value="0">Off</option><option value="1">Firm touch</option><option value="2">Normal</option><option value="3">Light touch</option><option value="4">Extra light</option></select></label>
@@ -213,21 +230,21 @@ ol li{padding:10px 0}#steps li{min-height:88px;gap:6px}#steps li>div{flex:1}#ste
 
 <div id="toast" role="status" hidden></div>
 <button id="dark" hidden aria-label="Dark screen. Tap to come back."><span>Tap to come back</span></button>
-<nav aria-label="Main" id="nav"><button data-t="now">Now</button><button data-t="displays">Displays</button><button data-t="focus">Focus</button><button data-t="settings">Settings</button></nav>
+<nav aria-label="Main" id="nav"><button data-t="now">Now</button><button data-t="displays">Displays</button><button data-t="time">Clock</button><button data-t="settings">Settings</button></nav>
 <script>
 const $=i=>document.getElementById(i),N=16,M=64,K=4*N*2,make=(w,h=w)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 const NAMES=['Clock','WiFi','Orb','Lava lamp','Matrix rain','Fireplace','Ripples','Heartbeat','Pi core','Sun path','Moon','Drawing','Ember','Game of Life','Black hole','Supernova','Fireworks','Fireflies','Falling sand','Photos','Text','Eyes','Hyperspace','Aquarium','Ant farm','City','Scuffle','Floodlight','Lightning','Candle light','Orbarium'],TIMES=[10,15,30,60,120,300,600];
 // ---------- tabs ----------
 let tab='now',open='';
 const BACK='<button class="back"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.500 4 6.500 10l6 6"/></svg>Settings</button>';
-const UP={games:'',draw:'',mood:'',orbs:'',game:'games',flood:'games',match:'games',lights:'games',blast:'games',twos:'games',cups:'games',stack:'games',blocks:'games',ask:'games',beat:'games'};   // where Back goes from each game
-for(const v of document.querySelectorAll('[id^=d-]'))v.insertAdjacentHTML('afterbegin',BACK.replace('Settings',UP[v.id.slice(2)]===''?'Displays':UP[v.id.slice(2)]!=null?'Games':'Settings'));
+const UP={games:'',draw:'',mood:'',orbs:'',alarm:0,ending:0,game:'games',flood:'games',match:'games',lights:'games',blast:'games',twos:'games',cups:'games',stack:'games',blocks:'games',ask:'games',beat:'games'};   // where Back goes from each game
+for(const v of document.querySelectorAll('[id^=d-]'))v.insertAdjacentHTML('afterbegin',BACK.replace('Settings',UP[v.id.slice(2)]===0?'Clock':UP[v.id.slice(2)]===''?'Displays':UP[v.id.slice(2)]!=null?'Games':'Settings'));
 function go(t,d=''){if(open=='game'&&d!='game')stopGame();if(PLAY[open]&&d!=open)quitBoard();if(LIVE[open]&&d!=open)stopLive();tab=t;open=d;if(d=='touch')setTimeout(watchTouch);for(const v of document.querySelectorAll('.view'))v.hidden=v.id!=(d?'d-'+d:t);
  for(const b of $('nav').children)b.dataset.t==t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
- scrollTo(0,0);if(t=='displays')drawTiles();if(d=='draw'){loadArt();loadPhotos()}else stopCrop();if(d=='cycle')drawSteps();if(last)show(last)}
+ scrollTo(0,0);if(t=='displays')drawTiles();if(d=='draw'){loadArt();loadPhotos()}else stopCrop();if(d=='cycle')drawSteps();if(t=='time'){clockRev=-1;getClock()}if(last)show(last)}
 $('nav').onclick=e=>{const t=e.target.dataset.t;if(t){go(t)}};
 document.addEventListener('click',e=>{if(e.target.closest('.back'))history.back()});
-addEventListener('popstate',()=>{if(UP[open]!=null){const was=open;go('displays',UP[was]);(was=='games'?$('play'):was=='draw'?$('make'):was=='mood'?$('ambiance'):was=='orbs'?tiles[30]:$('games').querySelector(`[data-d=${was}]`)).focus({preventScroll:true})}else if(open){const was=open;go('settings');$('sets').querySelector(`[data-d=${was}]`).focus({preventScroll:true})}});
+addEventListener('popstate',()=>{if(UP[open]===0)go('time');else if(UP[open]!=null){const was=open;go('displays',UP[was]);(was=='games'?$('play'):was=='draw'?$('make'):was=='mood'?$('ambiance'):was=='orbs'?tiles[30]:$('games').querySelector(`[data-d=${was}]`)).focus({preventScroll:true})}else if(open){const was=open;go('settings');$('sets').querySelector(`[data-d=${was}]`).focus({preventScroll:true})}});
 let toastTimer;function toast(s,stay){clearTimeout(toastTimer);$('toast').textContent=s;$('toast').hidden=!s;if(s&&!stay)toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
 // ---------- the picture behind the diffuser ----------
 // Every canvas gets its own small copy. iPhones copy a picture a moment late, so with a shared one each icon got the next one's picture.
@@ -291,7 +308,7 @@ function drawEasel(){easelDirty=false;draw(lit(Math.max(.6,last?last.bright/100:
 function artChanged(){thumbs[ART]=null;if(!easelDirty){easelDirty=true;requestAnimationFrame(drawEasel)}$('undo').disabled=!undos.length;$('wipe').disabled=blank()}
 async function loadArt(){artChanged();if(pen!==null||artDirty||sending)return;try{const a=await get('/draw');if(a.length==768&&pen===null&&!artDirty&&!sending){if(a.some((v,i)=>v!=art[i]))undos=[];art=a;loaded=true;artChanged();if(tab=='displays')drawTiles()}}catch(e){setTimeout(()=>loaded||loadArt(),1500)}}
 // The whole picture is only 768 bytes, so send all of it, one at a time. A lost one is fixed by the next.
-async function sendArt(){artDirty=true;hold();if(last){last={...last,display:ART,cycling:false,mode:2,timerShown:0};show(last,true)}if(sending)return;sending=true;
+async function sendArt(){artDirty=true;hold();if(last){last={...last,display:ART,cycling:false,mode:2,timerShown:0,watchShown:0};show(last,true)}if(sending)return;sending=true;
  while(artDirty){artDirty=false;try{await get('/draw',{method:'POST',body:art.slice()});await wait(60)}catch(e){artDirty=true;await wait(500)}}sending=false}
 function dab(x,y){const c=PAINTS[paint],r=$('big').getAttribute('aria-pressed')=='true'?1.2:0,put=(i,j)=>{if(i>=0&&j>=0&&i<N&&j<N)art.set(c.slice(1),(j*N+i)*3)};
  if(!r)return put(Math.floor(x),Math.floor(y));for(let j=0;j<N;j++)for(let i=0;i<N;i++)if(Math.hypot(i+.5-x,j+.5-y)<=r)put(i,j)}
@@ -322,9 +339,9 @@ async function loadPhotos(){if(photosBusy)return;try{const a=await get('/photos'
   if(got.length!=photos.length||got.some((p,i)=>!same(p,photos[i]))){photos=got;drawRoll();if(tab=='displays')drawTiles()}else if(album)drawAlbum()}catch(e){}}
 // Sends the whole album. If that fails, everything goes back to how it was.
 async function saveAlbum(next,show_){if(photosBusy)return false;photosBusy=true;hold();drawAlbum();const body=new Uint8Array(next.length*768);next.forEach((p,i)=>body.set(p,i*768));let ok=true;
- try{await get('/photos?show='+show_,{method:'POST',body});photos=next;at=show_;if(last){last={...last,photos:next.length};if(next.length)last={...last,display:ALBUM,cycling:false,mode:2,timerShown:0}}}catch(e){ok=false;toast("That didn't reach Difuse. Try again.")}
+ try{await get('/photos?show='+show_,{method:'POST',body});photos=next;at=show_;if(last){last={...last,photos:next.length};if(next.length)last={...last,display:ALBUM,cycling:false,mode:2,timerShown:0,watchShown:0}}}catch(e){ok=false;toast("That didn't reach Difuse. Try again.")}
  photosBusy=false;if(ok)crop=null;drawRoll();if(last)show(last,true);return ok}
-$('roll').onclick=e=>{const b=e.target.closest('button');if(!b||photosBusy)return;at=+b.dataset.i;drawRoll();hold();if(last){last={...last,display:ALBUM,cycling:false,mode:2,timerShown:0};show(last,true)}send('I',at);$('roll').children[at].focus({preventScroll:true})};
+$('roll').onclick=e=>{const b=e.target.closest('button');if(!b||photosBusy)return;at=+b.dataset.i;drawRoll();hold();if(last){last={...last,display:ALBUM,cycling:false,mode:2,timerShown:0,watchShown:0};show(last,true)}send('I',at);$('roll').children[at].focus({preventScroll:true})};
 $('unphoto').onclick=()=>{if(photos.length)saveAlbum(photos.filter((_,i)=>i!=at),Math.max(0,Math.min(at,photos.length-2)))};
 $('addPhoto').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const url=URL.createObjectURL(f),im=new Image();
@@ -362,7 +379,7 @@ function showText(s){if(!typed&&!saying&&!held()&&document.activeElement!==$('me
 async function sayText(){const raw=$('message').value.trim(),words=plain(raw);if(raw&&!words){$('textSay').textContent="Difuse can't show those. Use letters, numbers and punctuation.";return}
  if(saying||!words&&!(last&&last.text))return;saying=true;hold();
  try{await get('/text?c='+INKS[ink][2],{method:'POST',body:words});typed=false;$('message').value=words;$('textSay').textContent=/[^ -~]/.test(swap(raw))?'Emoji and special symbols were left out.':'';
-  if(last){last={...last,text:words,textColor:INKS[ink][2]};if(words)last={...last,display:WORDS,cycling:false,mode:2,timerShown:0};saying=false;show(last,true)}}catch(e){toast("That didn't reach Difuse. Try again.")}saying=false}
+  if(last){last={...last,text:words,textColor:INKS[ink][2]};if(words)last={...last,display:WORDS,cycling:false,mode:2,timerShown:0,watchShown:0};saying=false;show(last,true)}}catch(e){toast("That didn't reach Difuse. Try again.")}saying=false}
 $('say_').onsubmit=e=>{e.preventDefault();$('message').blur();sayText()};
 $('message').oninput=()=>{typed=true;$('textSay').textContent='';if(last)showText(last)};
 $('inks').onclick=e=>{const b=e.target.closest('button');if(!b)return;ink=+b.dataset.i;drawInks();if(last&&last.text&&last.display==WORDS&&!typed)sayText();else typed=true};
@@ -375,7 +392,7 @@ $('beams').innerHTML=BEAMS.map(([n,c,v])=>`<button type="button" data-v="${v}" a
 const flooding=s=>s&&s.mode==2&&s.display==LIGHT&&!s.timerShown&&!s.test&&!(s.game>0);
 function drawLight(s){if(!held()&&(beam!=s.flood||warm!=s.warmth)){beam=s.flood;warm=s.warmth;thumbs[LIGHT]=null}
  for(const b of $('beams').children)b.setAttribute('aria-pressed',b.dataset.v==beam);$('warmBox').hidden=beam!=0xffffff;write('warm',warm);$('warmNow').textContent=warm<25?'Cool':warm<65?'Soft':warm<90?'Warm':'Candle';$('lightOn').textContent=flooding(s)?'Turn off':'Turn on'}
-function shine(v){hold();if(!last)return;if(!flooding(last))before=last.mode==2?[last.display,last.cycling]:null;beam=v;thumbs[LIGHT]=null;last={...last,flood:v,display:LIGHT,cycling:false,mode:2,timerShown:0,game:0};show(last,true);send('f',v)}
+function shine(v){hold();if(!last)return;if(!flooding(last))before=last.mode==2?[last.display,last.cycling]:null;beam=v;thumbs[LIGHT]=null;last={...last,flood:v,display:LIGHT,cycling:false,mode:2,timerShown:0,watchShown:0,game:0};show(last,true);send('f',v)}
 $('beams').onclick=e=>{const b=e.target.closest('button');if(b)shine(+b.dataset.v)};
 $('lightOn').onclick=()=>{if(!flooding(last))return shine(beam);const[d,c]=before&&before[0]!=LIGHT?before:[0,true];pick(d,c)};
 $('warm').oninput=()=>{hold();warm=+$('warm').value;thumbs[LIGHT]=null;if(last){last={...last,warmth:warm};drawLight(last)}if(performance.now()-warmAt>150){warmAt=performance.now();send('w',warm)}};$('warm').onchange=()=>{hold();send('w',warm)};
@@ -390,7 +407,7 @@ const AMBI=[[28,'Lightning',[[0,'How often',['Rare','Now and then','Often','Wild
 const MOODS=[{show:14,name:'Show the storm',on:'Clouds, rain and a bolt to look at',off:'Dark, until a flash lights up the room',hide:[2],bit:0,dice:15,first:0},
  {show:16,name:'Show the candle',on:'A flame to look at',off:'Just candlelight for the room',hide:[7,5],bit:1,dice:18,first:4},
  {show:17,name:'Show the fire',on:'Flames to look at',off:'Just firelight for the room',hide:[10],bit:2,dice:19,first:8},{dice:20,first:11}],NIGHT=21;
-let ambi=0,tuneAt=0,tunes=[];const ambient=d=>AMBI.findIndex(a=>a[0]==d),showing=(s,d)=>s&&s.mode==2&&s.display==d&&!s.timerShown&&!s.test&&!(s.game>0);
+let ambi=0,tuneAt=0,tunes=[];const ambient=d=>AMBI.findIndex(a=>a[0]==d),showing=(s,d)=>s&&s.mode==2&&s.display==d&&!s.timerShown&&!s.watchShown&&!s.ring&&!s.test&&!(s.game>0);
 $('moods').innerHTML=AMBI.map((a,i)=>`<button data-k="${i}">${a[1]}</button>`).join('');
 const word=(w,v)=>typeof w=='function'?w(v):w.length==3?w[Math.min(2,Math.floor(v/34))]:v==0?w[0]:w[1+Math.min(2,Math.floor((v-1)/34))];
 function ambience(k){ambi=k;for(const b of $('moods').children)b.setAttribute('aria-pressed',b.dataset.k==k);
@@ -404,7 +421,7 @@ function drawTunes(s){if(!s.tune)return;if(!held())tunes=[...s.tune];if(!tunes.l
   for(const b of $('tunes').querySelectorAll('.dice')){const n=+b.dataset.r,r=tunes[m.dice]>>(n-m.first)&1;b.setAttribute('aria-pressed',!!r);$('tune'+n).disabled=!!r;if(r)$('say'+n).textContent=ambi?'Drifts slowly':n==2?'Comes and goes':'Changes every strike'}
  const on=showing(s,AMBI[ambi][0]);$('moodOn').hidden=on&&ambi!=0;$('moodOn').textContent=on?'Strike now':'Show it';$('ambiWhere').textContent=!on?'':s.fadeIn>0?s.fadeIn>90?'Off in '+Math.round(s.fadeIn/60)+' min':'Fading out':!ambi&&tunes[14]<50?'Waiting for lightning':'On Difuse now';
  $('fadeOff').disabled=!on;if(document.activeElement!==$('fadeOff')){const m=Math.ceil(s.fadeIn/60);$('fadeOff').value=!(s.fadeIn>0)||!on?0:[15,30,60,120].find(v=>v>=m)||120}}
-function moodShow(){hold();const d=AMBI[ambi][0];if(last&&!showing(last,d)){last={...last,display:d,cycling:false,mode:2,timerShown:0,game:0};show(last,true);send('d',d)}}
+function moodShow(){hold();const d=AMBI[ambi][0];if(last&&!showing(last,d)){last={...last,display:d,cycling:false,mode:2,timerShown:0,watchShown:0,game:0};show(last,true);send('d',d)}}
 const tuneTo=(n,v)=>{hold();tunes[n]=v;if(last){last={...last,tune:[...tunes]};moodShow();drawTunes(last)}};
 $('moods').onclick=e=>{if(e.target.dataset.k){ambience(+e.target.dataset.k);moodShow()}};
 $('tunes').oninput=e=>{if(e.target.type=='checkbox')return;const n=+e.target.dataset.n,v=+e.target.value;tuneTo(n,v);if(performance.now()-tuneAt>150){tuneAt=performance.now();send('m',n*1000+v)}};
@@ -462,7 +479,7 @@ function drawTiles(){tiles.forEach((t,d)=>t.firstChild.getContext('2d').drawImag
 let last=null,steps=[],cycle='',busy=Promise.resolve();
 const send=(c,v)=>busy=busy.then(()=>get(`/do?c=${c}&v=${v}`,{method:'POST'})).then(()=>setTimeout(status,600)).catch(()=>{});
 const hold=()=>sliding=performance.now(),held=()=>performance.now()-sliding<1500;
-function pick(d,cycling){hold();if(last){last={...last,display:d,cycling,mode:2,timerShown:0};show(last)}send('d',d);if(cycling)send('a',0)}
+function pick(d,cycling){hold();if(last){last={...last,display:d,cycling,mode:2,timerShown:0,watchShown:0};show(last)}send('d',d);if(cycling)send('a',0)}
 $('tiles').onclick=e=>{const t=e.target.closest('.tile');if(!t)return;const d=+t.dataset.d;pick(d,false);if(d==ORBS){history.pushState(0,'');go('displays','orbs');document.querySelector('#d-orbs h1').focus({preventScroll:true})}else go('now')};
 $('cycling').onclick=$('cycling2').onclick=()=>{if(last)last.cycling?pick(last.display,false):pick(last.display,true)};
 $('next').onclick=()=>{if(!last)return;const on=steps.filter(s=>s[1]).map(s=>s[0]),i=on.indexOf(last.display);if(last.cycling&&on.length)return pick(on[(i+1)%on.length],true);let d=last.display;do d=ORDER[(ORDER.indexOf(d)+1)%ORDER.length];while(d==LIGHT||d==ART&&blank()||d==ALBUM&&!photos.length||d==WORDS&&!last.text);pick(d,false)};
@@ -536,25 +553,89 @@ const act=v=>{if(last&&last.mode!=2)return toast('Difuse is asleep. Tap the pict
 $('feelings').onclick=e=>{const v=e.target.dataset.v;if(v)act(v)};$('boo').onclick=()=>act(13);
 const PEEKS=['The eyes stay out of other displays.','About every 15 minutes','About every 5 minutes','About every minute and a half'];
 $('peek').onchange=e=>{hold();const v=+e.target.value;$('peekSay').textContent=PEEKS[v];if(last)last.peek=v;send('J',v)};
-$('faces').onclick=e=>{const i=e.target.dataset.i;if(!i)return;if(last)last.digital=+i;send('D',i);pick(0,false)};
+$('faces').onclick=e=>{const i=e.target.dataset.i;if(!i)return;if(last)last.digital=+i;$('secondsRow').hidden=i==0;send('D',i);pick(0,false)};
 $('feel').onchange=e=>{hold();const v=+e.target.value;if(last)last.touch=v;$('feelNow').hidden=!v;send('Y',v)};
 let watching=false;async function watchTouch(){if(watching)return;watching=true;while(open=='touch'){if(!document.hidden)try{const s=await get('/status');$('feelNow').hidden=!s.touch;const on=s.touching>=100,b=$('feelBar').firstChild;b.style.width=Math.min(100,s.touching/2)+'%';b.className=on?'on':'';$('feelSay').textContent=on?'Touched':'Not touched';$('feelNum').textContent=s.touching+'%'}catch(e){}await wait(150)}watching=false}
 let reactIn=0;function react(won,after){clearTimeout(reactIn);reactIn=setTimeout(()=>boardOn&&send('E',won?1:2),after)}
 $('follow').onchange=e=>{hold();send('F',+e.target.checked)};
-// ---------- focus timer ----------
-let minutes=25;const two=n=>String(n).padStart(2,'0'),left=s=>s>=3600?(s/3600|0)+':'+two(s%3600/60|0)+':'+two(s%60):(s/60|0)+':'+two(s%60);
+// ---------- clock: alarms, stopwatch, timers ----------
+const two=n=>String(n).padStart(2,'0'),left=s=>s>=3600?(s/3600|0)+':'+two(s%3600/60|0)+':'+two(s%60):(s/60|0)+':'+two(s%60);
+const STYLES=['Flash','Pulse','Sunrise','Eyes','Fireworks','Sweep'],LASTS=['10 sec','1 min','Until I stop it'],DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+let clocks={alarms:[],timers:[],watch:{on:0,ms:0,at:0,laps:[]}},clockRev=-1,ahead=0,clockTab='alarms',minutes=25,editing=null,endings={timer:[1,0,0],alarm:[2,0,2]},ringNow=0;
+try{const e=JSON.parse(localStorage.ending||'0');if(Array.isArray(e)&&e.length==3)endings.timer=e}catch(e){}
+const boardNow=()=>performance.now()+ahead,ofDay=(h,m)=>new Date(2026,0,1,h,m).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+let fetching=false;async function getClock(){if(fetching)return;fetching=true;try{const a=performance.now(),j=JSON.parse(await get('/clock')),b=performance.now();ahead=j.ms-(a+b)/2;clocks=j;clockRev=j.rev;drawClocks(last)}catch(e){}fetching=false}
+const orderClock=text=>busy=busy.then(()=>get('/clock',{method:'POST',body:text})).then(()=>wait(250)).then(getClock).then(status).catch(()=>toast("That didn't reach Difuse. Try again."));
+const cleanName=v=>{v=v.trim().replace(/\s+/g,' ');while(new TextEncoder().encode(v).length>48)v=[...v].slice(0,-1).join('');return v};
+for(const id of['timerName','alarmName'])$(id).oninput=e=>{const l=[...e.target.value];if(l.length>20)e.target.value=l.slice(0,20).join('')},$(id).onkeydown=e=>{if(e.key=='Enter')e.target.blur()};
+function showClockTab(k){clockTab=k;for(const b of $('clockTabs').children){b.setAttribute('aria-pressed',b.dataset.k==k);$('p-'+b.dataset.k).hidden=b.dataset.k!=k}$('addAlarm').style.visibility=k=='alarms'?'':'hidden';drawClocks(last)}
+$('clockTabs').onclick=e=>{if(e.target.dataset.k)showClockTab(e.target.dataset.k)};
+const ringTitle=s=>s.ringName||(s.ring==1?'Timer':s.ring==2?'Alarm':'Preview'),ringSub=s=>s.ring==1?'Time is up':s.ring==3?s.ringStyle==2?'Sped up':'How it ends':s.ringEarly?'Sunrise':'Ringing';
+const daysText=d=>d==127?'Every day':d==62?'Weekdays':d==65?'Weekends':!d?'Once':[1,2,3,4,5,6,0].filter(k=>d>>k&1).map(k=>DAYS[k].slice(0,3)).join(', ');
+const until=u=>{let m=Math.max(1,Math.ceil((u*1000-Date.now())/60000));const h=m/60|0;m%=60;return h>=24?'in '+Math.round(h/24)+(h<36?' day':' days'):'in '+[h?h+' hr':'',m?m+' min':''].filter(x=>x).join(' ')};
+const mineCss='conic-gradient(from 200deg,#37a5f0,#a06bff,#ff3b30,#ffc23d,#3fd07c,#37a5f0)';
+const endText=e=>STYLES[e[0]]+(e[0]==2||e[0]==4?'':', '+(!e[1]?'your color':(BEAMS.find(b=>b[2]==e[1])||['custom'])[0].toLowerCase()));
+function drawClocks(s){
+ // Alarms
+ const list=[...clocks.alarms].sort((a,b)=>a.h*60+a.m-b.h*60-b.m),html=list.map(a=>`<div class="card alarm${a.on||a.snoozed?'':' off'}"><button class="open" data-i="${a.i}"><b>${ofDay(a.h,a.m)}</b><small>${safe(a.name?a.name+', ':'')}${daysText(a.days)}</small><small>${a.snoozed?'Snoozed until '+time(a.snoozed):a.on&&a.due?'Rings '+until(a.due):endText(a.end)}</small></button><input type="checkbox" data-i="${a.i}" aria-label="Alarm at ${ofDay(a.h,a.m)}" ${a.on||a.snoozed?'checked':''}></div>`).join('')||`<p class="card dim" style="text-align:center;padding:34px 20px">No alarms yet. Tap + to add one.</p>`;
+ if($('alarmList').dataset.was!=html){$('alarmList').dataset.was=html;$('alarmList').innerHTML=html}
+ $('addAlarm').disabled=clocks.alarms.length>7;
+ // Timers. The cards stay in place while they count, so a tap never lands on one that was just replaced.
+ const T=clocks.timers.filter(t=>t.state<3),key=T.map(t=>[t.i,t.state,t.name,t.total].join()).join('|');
+ if($('timerList').dataset.was!=key){$('timerList').dataset.was=key;$('timerList').innerHTML=T.map(t=>`<div class="card timer" data-i="${t.i}"><div><b></b><small>${safe(t.name||'Timer')}, ${endText(t.end)}</small></div><button class="wideKey" data-o="P">${t.state==2?'Resume':'Pause'}</button><button class="wideKey" data-o="C">Cancel</button></div>`).join('')+(T.length&&s&&!s.timerShown?'':'')}
+ $('newTimer').hidden=clocks.timers.length>2;$('timerEndSay').textContent=endText(endings.timer);
+ $('watchShow').hidden=!(clocks.watch.on||clocks.watch.ms)||!s||!!s.watchShown;drawWatch();drawDial();
+ const on=s&&s.ring||0;$('ring').hidden=!on;if(on){$('ringName').textContent=ringTitle(s);$('ringSay').textContent=ringSub(s);$('ringLater').hidden=on!=2}ringNow=on}
+function tickClocks(){const n=boardNow();for(const c of $('timerList').children){const t=clocks.timers.find(t=>t.i==c.dataset.i);if(t){const x=left(Math.ceil(t.state==2?t.left/1000:Math.max(0,t.ends-n)/1000)),b=c.querySelector('b');if(b.textContent!=x)b.textContent=x}}
+ const w=watchMs();$('watchNum').textContent=stamp(w)}
+const watchMs=()=>{const w=clocks.watch;return w.ms+(w.on?Math.max(0,boardNow()-w.at):0)},stamp=ms=>{const c=Math.floor(ms/10);return(c>=360000?(c/360000|0)+':'+two(c%360000/6000|0):(c/6000|0))+':'+two(c%6000/100|0)+'.'+two(c%100)};
+(function loop(){if(tab=='time'&&!open&&!document.hidden)tickClocks();requestAnimationFrame(loop)})();
+// Stopwatch
+function drawWatch(){const w=clocks.watch,any=w.on||w.ms;$('watchGo').textContent=w.on?'Stop':any?'Resume':'Start';$('lap').textContent=any&&!w.on?'Reset':'Lap';$('lap').disabled=!any||w.on&&w.laps.length>49;
+ const l=w.laps.map((v,i)=>v-(i?w.laps[i-1]:0)),fast=Math.min(...l),slow=Math.max(...l),html=l.map((v,i)=>`<li><span>Lap ${i+1}</span><span class="${l.length>1&&v==fast?'fast':l.length>1&&v==slow?'slow':'dim'}">${stamp(v)}</span></li>`).reverse().join('');
+ if($('laps').dataset.was!=html){$('laps').dataset.was=html;$('laps').innerHTML=html;$('laps').hidden=!html}}
+$('watchGo').onclick=()=>{const ms=Math.round(watchMs()),w=clocks.watch;clocks.watch={...w,on:w.on?0:1,ms,at:boardNow()};if(last)last.watchShown=1;drawWatch();orderClock(`W,${clocks.watch.on},${ms}`)};
+$('lap').onclick=()=>{const w=clocks.watch;if(w.on){const ms=Math.round(watchMs());w.laps.push(ms);drawWatch();orderClock('V,'+ms)}else{clocks.watch={on:0,ms:0,at:0,laps:[]};drawWatch();orderClock('Z')}};
+$('watchShow').onclick=()=>orderClock('S,1');
+// Timers
 $('keys').innerHTML=[5,15,25,45,90].map(n=>`<button data-n="${n}" aria-label="${n} minutes">${n}</button>`).join('');
-function drawFocus(){const s=last&&last.timer>0?last.timer:0,m=s?s/60:minutes;$('arc').style.strokeDasharray=`${Math.min(100,m/.9)} 100`;
- $('mins').textContent=s?left(s):minutes;$('mins').className=s?'long':'';$('unit').textContent=s?'left':'minutes';
- $('start').textContent=s?'Stop':'Start';$('keys').style.visibility=s?'hidden':'';$('dial').setAttribute('aria-valuenow',Math.round(m));$('dial').setAttribute('aria-disabled',!!s);$('dial').setAttribute('aria-valuetext',s?left(s)+' left':minutes+' minutes');
- for(const b of $('keys').children){const on=b.dataset.n==minutes;b.classList.toggle('white',on);b.setAttribute('aria-pressed',on)}}
-$('keys').onclick=e=>{const n=e.target.dataset.n;if(n){minutes=+n;drawFocus()}};
-const setMinutes=n=>{if(last&&last.timer>0)return;minutes=Math.max(5,Math.min(90,n));drawFocus()};
-function turn(e,start){const b=$('dial').getBoundingClientRect(),x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2;if(start&&Math.hypot(x,y)<b.width*.3)return false;
- let n=Math.round((Math.atan2(x,-y)/2/Math.PI+1)%1*18)*5;if(!start&&Math.abs(n-minutes)>45)n=minutes>45?90:5;setMinutes(n||(start?90:5));return true}
-let turning=false;$('dial').onpointerdown=e=>{turning=turn(e,true);if(turning)$('dial').setPointerCapture(e.pointerId)};$('dial').onpointermove=e=>turning&&turn(e);$('dial').onpointerup=$('dial').onpointercancel=()=>turning=false;
-$('dial').onkeydown=e=>{const d={ArrowUp:5,ArrowRight:5,ArrowDown:-5,ArrowLeft:-5}[e.key];if(d){e.preventDefault();setMinutes(minutes+d)}};
-$('start').onclick=()=>{const on=last&&last.timer>0;if(last){last.timer=on?0:minutes*60;drawFocus()}hold();send('S',on?0:minutes)};drawFocus();
+function drawDial(){const h=minutes/60|0,m=minutes%60;$('arc').style.strokeDasharray=`${minutes%60?m/.6:100} 100`;$('mins').textContent=h?h+':'+two(m):minutes;$('mins').className=h?'long':'';$('unit').textContent=h?h>1||m?'hours':'hour':minutes==1?'minute':'minutes';
+ $('dial').setAttribute('aria-valuenow',minutes);$('dial').setAttribute('aria-valuetext',minutes+' minutes');for(const b of $('keys').children){const on=b.dataset.n==minutes;b.classList.toggle('white',on);b.setAttribute('aria-pressed',on)}}
+const setMinutes=n=>{minutes=Math.max(1,Math.min(180,Math.round(n)));drawDial()};
+$('keys').onclick=e=>{const n=e.target.dataset.n;if(n)setMinutes(+n)};
+// Once around is an hour, up to three
+let turning=false,wound=0,wasAt=0;const angleAt=e=>{const b=$('dial').getBoundingClientRect(),x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2;return Math.hypot(x,y)<b.width*.3&&!turning?null:(Math.atan2(x,-y)/2/Math.PI+1)%1*60};
+$('dial').onpointerdown=e=>{const a=angleAt(e);if(a==null)return;turning=true;wasAt=a;wound=Math.floor((minutes-1)/60)*60+(a||60);setMinutes(wound);$('dial').setPointerCapture(e.pointerId)};
+$('dial').onpointermove=e=>{if(!turning)return;const a=angleAt(e);let d=a-wasAt;if(d>30)d-=60;if(d<-30)d+=60;wasAt=a;wound=Math.max(1,Math.min(180,wound+d));setMinutes(wound)};$('dial').onpointerup=$('dial').onpointercancel=()=>turning=false;
+$('dial').onkeydown=e=>{const d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1,PageUp:10,PageDown:-10}[e.key];if(d){e.preventDefault();setMinutes(minutes+d)}};
+$('start').onclick=()=>{const e=endings.timer;orderClock(`T,-1,${minutes*60000},${e}|`+cleanName($('timerName').value));$('timerName').value='';hold();if(last)last.timerShown=1;scrollTo({top:0,behavior:'smooth'})};
+$('timerList').onclick=e=>{const o=e.target.dataset.o;if(o)orderClock(o+','+e.target.closest('.timer').dataset.i)};
+$('timerEnd').onclick=()=>openClock('ending');
+const openClock=d=>{history.pushState(0,'');go('time',d);drawEndings();document.querySelector('#d-'+d+' h1').focus({preventScroll:true})};
+// One alarm
+$('alarmDays').innerHTML=DAYS.map((d,i)=>`<button data-d="${i}" aria-label="${d}" aria-pressed="false">${d[0]}</button>`).join('');
+let dayBits=0;function drawDays(){for(const b of $('alarmDays').children)b.setAttribute('aria-pressed',!!(dayBits>>b.dataset.d&1));$('alarmDaysSay').textContent=dayBits?daysText(dayBits):'Once. Tap days to repeat it.'}
+$('alarmDays').onclick=e=>{if(e.target.dataset.d){dayBits^=1<<e.target.dataset.d;drawDays()}};
+function openAlarm(a){editing=a||null;$('alarmTitle').textContent=a?'Edit alarm':'New alarm';$('alarmAt').value=a?two(a.h)+':'+two(a.m):'07:00';dayBits=a?a.days:0;$('alarmName').value=a?a.name:'';endings.alarm=a?[...a.end]:[2,0,2];$('alarmDrop').hidden=!a;drawDays();openClock('alarm')}
+$('addAlarm').onclick=()=>openAlarm();
+$('alarmList').onclick=e=>{const b=e.target.closest('.open');if(b)openAlarm(clocks.alarms.find(a=>a.i==b.dataset.i))};
+$('alarmList').onchange=e=>{if(e.target.dataset.i)orderClock(`O,${e.target.dataset.i},${+e.target.checked}`)};
+$('alarmSave').onclick=()=>{const[h,m]=$('alarmAt').value.split(':');if(m==null)return toast('Pick a time first.');orderClock(`A,${editing?editing.i:-1},${+h},${+m},${dayBits},1,${endings.alarm}|`+cleanName($('alarmName').value));history.back()};
+$('alarmDrop').onclick=()=>{orderClock('X,'+editing.i);history.back()};
+// How it ends
+for(const box of document.querySelectorAll('.endBox')){const alarm=box.dataset.for=='alarm';
+ box.innerHTML=`<div class="card" style="margin-top:14px"><div class="styles" role="group" aria-label="Ending">${STYLES.map((n,i)=>!alarm&&i==2?'':`<button class="flip" data-v="${i}">${n}</button>`).join('')}</div><p class="dim small say" style="min-height:42px;margin:12px 0 4px"></p><div class="tint"><div class="inks" role="group" aria-label="Color"><button data-c="0" aria-label="Your color"><i style="background:${mineCss}"></i></button>${BEAMS.map(([n,c,v])=>`<button data-c="${v}" aria-label="${n}"><i style="background:${onPhone(v)}"></i></button>`).join('')}</div><input class="hue" type="range" min="0" max="359" aria-label="Any color"></div><div class="line" style="flex-wrap:wrap"><span>Lasts</span><div class="two lasts" role="group" aria-label="Lasts">${LASTS.map((n,i)=>`<button data-l="${i}">${n}</button>`).join('')}</div></div><button class="wideKey tryIt"></button></div>`;
+ const kind=box.dataset.for,set=(k,v)=>{endings[kind][k]=v;if(kind=='timer')try{localStorage.ending=JSON.stringify(endings.timer)}catch(e){}drawEndings()};
+ box.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.v)set(0,+b.dataset.v);else if(b.dataset.c)set(1,+b.dataset.c);else if(b.dataset.l)set(2,+b.dataset.l);else if(b.classList.contains('tryIt'))orderClock(ringNow==3?'R,0':`Y,${+alarm},${endings[kind].slice(0,2)},0`)};
+ box.querySelector('.hue').oninput=e=>set(1,ofHue(+e.target.value))}
+const ENDS=['Quick flashes over the whole panel.','A slow, soft glow that comes and goes.','Starts 10 minutes early, from deep red to daylight, so you wake up slowly.','The eyes wake up, look around for you and jump.','Fireworks until it ends.','A light races around the edge.'];
+function drawEndings(){for(const box of document.querySelectorAll('.endBox')){const e=endings[box.dataset.for],q=x=>box.querySelector(x);
+ for(const b of q('.styles').children)b.setAttribute('aria-pressed',b.dataset.v==e[0]);q('.say').textContent=e[0]==1&&box.dataset.for=='timer'&&last&&last.focusEyes?'A soft glow, with the eyes hopping for joy.':ENDS[e[0]];q('.tint').hidden=e[0]==2||e[0]==4;
+ for(const b of q('.inks').children)b.setAttribute('aria-pressed',b.dataset.c==e[1]);if(e[1]&&e[1]!=0xffffff&&document.activeElement!==q('.hue'))q('.hue').value=hueFrom(e[1]);for(const b of q('.lasts').children)b.setAttribute('aria-pressed',b.dataset.l==e[2]);
+ q('.tryIt').innerHTML=ringNow==3?'Stop':e[0]==2?'Try it <small>Sped up, 10 seconds</small>':'Try it'}}
+$('ringStop').onclick=()=>orderClock('R,0');$('ringLater').onclick=()=>orderClock('R,1');
+$('secondsKeys').onclick=e=>{const v=e.target.dataset.v;if(v==null)return;hold();if(last)last.smooth=+v;for(const b of $('secondsKeys').children)b.setAttribute('aria-pressed',b.dataset.v==v);send('q',v);if(!showing(last,0))pick(0,false)};
+showClockTab('alarms');
 // ---------- color memory ----------
 // The board runs the game. The page only asks how it's going, and passes on the taps.
 const pads=[...$('pads').children];let game={state:0,round:0,got:0,best:0},tapped=0,playing=false;
@@ -776,7 +857,7 @@ $('gameGo').onclick=async()=>{if(playing&&game.state>0&&game.state<5)return stop
 pads.forEach((b,i)=>b.onpointerdown=()=>tap(i));$('pads').onclick=e=>{if(!e.detail){const i=pads.indexOf(e.target);if(i>=0)tap(i)}};   // detail is 0 when it's the keyboard
 function tap(i){if(!playing||game.state!=3||tapped>=game.round)return;tapped++;pads[i].classList.add('lit');setTimeout(()=>pads[i].classList.remove('lit'),180);drawGame();busy=busy.then(()=>get('/do?c=H&v='+i,{method:'POST'})).catch(()=>{})}
 // ---------- settings ----------
-const SETS=[['cycle','Cycle','Order and times'],['night','Night mode',''],['color','Color','Any color'],['clock','Clock','Rings or digital'],['eyes','Character','And a border'],['touch','Touch spot','On the back'],['panel','LED panel','Power, setup and demo'],['place','Location','For the sun path'],['nets','Networks','Nearby'],['pi','Pi core',''],['about','About','Version']];
+const SETS=[['cycle','Cycle','Order and times'],['night','Night mode',''],['color','Color','Any color'],['clock','Clock face','Rings or digital'],['eyes','Character','And a border'],['touch','Touch spot','On the back'],['panel','LED panel','Power, setup and demo'],['place','Location','For the sun path'],['nets','Networks','Nearby'],['pi','Pi core',''],['about','About','Version']];
 $('sets').innerHTML=SETS.map(([d,n,s])=>`<button class="set" data-d="${d}"><em>-</em><span><b>${n}</b><small>${s}</small></span></button>`).join('');
 $('sets').onclick=e=>{const b=e.target.closest('.set');if(b){history.pushState(0,'');go('settings',b.dataset.d);document.querySelector('#d-'+b.dataset.d+' h1').focus({preventScroll:true})}};
 const set=(d,v,s)=>{const b=$('sets').querySelector(`[data-d=${d}]`);b.querySelector('em').textContent=v;if(s)b.querySelector('small').textContent=s};
@@ -813,7 +894,7 @@ const write=(id,v)=>{const e=$(id);if(document.activeElement!==e)e.value=v};
 const demoText=s=>s.demoWaits?'Starting in the dark':left(s.demo)+' left';
 $('demos').onclick=e=>{const b=e.target.closest('button');if(b){hold();send('O',b.dataset.v)}};$('demoStop').onclick=()=>send('O',0);
 function show(s,mine){$('demos').hidden=!!s.demo;$('demoStop').hidden=!s.demo;$('demoSay').textContent=s.demo?demoText(s):'';last=s;const run=s.mode==2;
- const[t,i]=s.updating>=0?['Updating',s.updating<100?s.updating+'% done':'Restarting']:s.demo?['Demo',demoText(s)]:s.party?['Happy New Year',String(new Date().getFullYear())]:s.game==200?['Playing','A game from a phone']:s.game==201?['Stacker','Playing now']:s.game==202?['Blocks','Playing now']:s.game==203?['Three Cups','Playing now']:s.game?['Color memory','Round '+Math.max(1,s.game-1)]:s.test?['Panel test','What the real panel should show']:s.mode==0?['Asleep','Tap the panel to wake it']:s.mode==1?['Waking','Starting up']:s.mode==3?['Good night','Powering down']:s.address?['Hello','Open difuse.local on your phone']:s.timerShown?['Focus',s.timer>0?left(s.timer)+' left':'Time is up']:[NAMES[s.display],info(s)];
+ const[t,i]=s.updating>=0?['Updating',s.updating<100?s.updating+'% done':'Restarting']:s.demo?['Demo',demoText(s)]:s.party?['Happy New Year',String(new Date().getFullYear())]:s.game==200?['Playing','A game from a phone']:s.game==201?['Stacker','Playing now']:s.game==202?['Blocks','Playing now']:s.game==203?['Three Cups','Playing now']:s.game?['Color memory','Round '+Math.max(1,s.game-1)]:s.test?['Panel test','What the real panel should show']:s.mode==0?['Asleep','Tap the panel to wake it']:s.mode==1?['Waking','Starting up']:s.mode==3?['Good night','Powering down']:s.address?['Hello','Open difuse.local on your phone']:s.ring?[ringTitle(s),ringSub(s)]:s.timerShown?['Timer',left(s.timer)+' left']:s.watchShown?['Stopwatch','On Difuse']:[NAMES[s.display],info(s)];
  if($('title').textContent!=t)$('title').textContent=t;if($('say').textContent!=i)$('say').textContent=i;
  for(const b of[$('cycling'),$('cycling2')])b.setAttribute('aria-pressed',!!s.cycling);$('cycling2').textContent=s.cycling?'Cycling':'Cycle';
  COLORS.forEach((c,i)=>$('dots').children[i].setAttribute('aria-pressed',c[2]<0?s.sat<6:s.sat>94&&Math.abs(s.hue-c[2])<3));
@@ -822,12 +903,12 @@ function show(s,mine){$('demos').hidden=!!s.demo;$('demoStop').hidden=!s.demo;$(
  for(const k of steps){const b=tiles[k[0]];if(!b)continue;b.setAttribute('aria-pressed',k[0]==s.display&&run);b.querySelector('small').textContent=k[1]?'Cycles for '+secs(k[2]):'Not in the cycle'}
  $('ambiance').classList.toggle('on',run&&AMBIENT.includes(s.display));$('make').classList.toggle('on',run&&MINE.includes(s.display));   // an outline, like a tile that's showing
  $('showArt').hidden=making!=0||blank()||showing(s,ART);$('where').hidden=!$('showArt').hidden;
- showText(s);drawLight(s);if(open=='mood')drawTunes(s);if(open=='orbs')drawOrbs(s);drawFocus();$('where').textContent=crop?'Not on Difuse yet':run&&s.display==[ART,ALBUM,WORDS,LIGHT][making]&&!s.timerShown&&!s.test?'On Difuse now':making==3?'As bright as it can go':making==2?'Up to 60 letters':!album?'Draw to show it':photos.length?'Tap one to show it':'Up to six';
+ showText(s);drawLight(s);if(open=='mood')drawTunes(s);if(open=='orbs')drawOrbs(s);drawClocks(s);$('where').textContent=crop?'Not on Difuse yet':run&&s.display==[ART,ALBUM,WORDS,LIGHT][making]&&!s.timerShown&&!s.test?'On Difuse now':making==3?'As bright as it can go':making==2?'Up to 60 letters':!album?'Draw to show it':photos.length?'Tap one to show it':'Up to six';
  const on=steps.filter(k=>k[1]).length;set('cycle',on+' of '+steps.length);set('night',s.night?'On':'Off',hour(s.nightFrom)+' to '+hour(s.nightTo));set('color',s.sat<6?'White':(COLORS.find(c=>c[2]>=0&&Math.abs(s.hue-c[2])<3)||['Custom'])[0]);
  set('panel',s.panel==2?'Error':s.panel?'On':'Off');set('place',s.lat==40&&s.lon==-90?'Not set':'Set');set('nets',s.nets.length);set('pi',s.piKnown?s.piLoad+'%':'Quiet',s.piKnown?heat(s):'No news from fivepi');set('about',s.version);set('eyes',KINDS[s.eyes]);drawEdge(s);[...$('kinds').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.eyes&&s.display==EYES));
  if(mine||held())return;
  write('bright',s.bright);$('brightNow').textContent=$('bright').value+'%';fill($('bright'));write('hue',s.hue);write('nb',s.nightBright);$('nbNow').textContent=$('nb').value+'%';fill($('nb'));
- $('follow').checked=s.follow;$('redTint').checked=s.redTint==1;$('buddy').checked=s.focusEyes==1;set('clock',s.digital?'Digital':'Rings');[...$('faces').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.digital));write('peek',s.peek);write('feel',s.touch);$('feelNow').hidden=!s.touch;set('touch',['Off','Firm touch','Normal','Light touch','Extra light'][s.touch]);$('peekSay').textContent=PEEKS[s.peek];$('night').checked=s.night==1;$('lit').checked=s.panel==1;$('test').checked=s.test==1;$('lit').disabled=s.panel==2;$('setup').hidden=!s.test;layout=s;
+ $('follow').checked=s.follow;$('redTint').checked=s.redTint==1;$('buddy').checked=s.focusEyes==1;set('clock',s.digital?'Digital':'Rings');$('secondsRow').hidden=!s.digital;for(const b of $('secondsKeys').children)b.setAttribute('aria-pressed',b.dataset.v==s.smooth);[...$('faces').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==s.digital));write('peek',s.peek);write('feel',s.touch);$('feelNow').hidden=!s.touch;set('touch',['Off','Firm touch','Normal','Light touch','Extra light'][s.touch]);$('peekSay').textContent=PEEKS[s.peek];$('night').checked=s.night==1;$('lit').checked=s.panel==1;$('test').checked=s.test==1;$('lit').disabled=s.panel==2;$('setup').hidden=!s.test;layout=s;
  write('nf',clock(s.nightFrom));write('nt',clock(s.nightTo));if(!placing){write('lat',s.lat);write('lon',s.lon)}}
 function details(s){
  if(open=='nets'&&s.nets.length)$('nets').replaceChildren(...[...s.nets].sort((a,b)=>b.rssi-a.rssi).map(n=>{const l=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=n.name||'Hidden network';b.textContent='Channel '+n.ch+', '+n.rssi+' dBm';b.className='dim small';l.append(a,b);return l}));
@@ -839,7 +920,7 @@ async function status(){try{const s=await get('/status');if(s.mode===undefined)r
  if(version&&s.version!=version)return location.reload();version=s.version;   // the board was updated, so get its new page
  if(held()&&last)s.display=last.display,s.cycling=last.cycling,s.hue=last.hue,s.sat=last.sat,s.mode=last.mode==2&&s.mode!=0?2:s.mode;
  if(s.photos!==photos.length&&!held()&&!photosBusy)loadPhotos();
- show(s);details(s)}catch(e){}}
+ if(s.clock!=clockRev&&(clockRev>=0||tab=='time'))getClock();const rang=ringNow;show(s);details(s);if(rang!=ringNow)drawEndings()}catch(e){}}
 setInterval(()=>document.hidden||liveOn()||status(),1000);status();document.addEventListener('visibilitychange',()=>document.hidden||status());
 go('now');loadArt();loadPhotos();
 </script></body></html>)PAGE";

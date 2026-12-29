@@ -8,7 +8,7 @@
 typedef int esp_err_t;
 #define ESP_OK 0
 #define HTTPD_RESP_USE_STRLEN -1
-enum httpd_method_t{HTTP_GET,HTTP_POST};enum httpd_err{HTTPD_400_BAD_REQUEST};
+enum httpd_method_t{HTTP_GET,HTTP_POST};enum httpd_err{HTTPD_400_BAD_REQUEST,HTTPD_500_INTERNAL_SERVER_ERROR};
 struct httpd_req_t{int fd;std::string q,type,hdr;bool ch=false;std::string body;size_t content_len=0;};
 inline int httpd_req_recv(httpd_req_t*r,char*b,size_t n){n=std::min({n,r->body.size(),(size_t)300});memcpy(b,r->body.data(),n);r->body.erase(0,n);return n;}
 #define ESP_FAIL (-1)
