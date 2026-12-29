@@ -18,6 +18,7 @@ enum Tune { STORM_OFTEN, STORM_FLASH, STORM_RAIN, STORM_FAR, CANDLE_FLICKER, CAN
   STORM_RANDOM,  // which of the four storm sliders change by themselves, one bit each
   CANDLE_SHOW, FIRE_SHOW, CANDLE_RANDOM, FIRE_RANDOM, FLY_RANDOM,
   IGNORE_NIGHT,  // which room lights stay bright at night: 1 the storm, 2 the candle, 4 the fire
+  AMBIANCE_GLOW,  // how bright those are at night, on the same scale as Brightness
   TUNES };
 // The lava lamp, saved as it is, so only add to the end
 struct LavaSetup {
@@ -193,7 +194,7 @@ class Difuse {
   // The floodlight: one color, as bright as the power limit allows, day or night
   uint8_t flood[3] = {255, 255, 255};
   int warmth = 50;       // for white: 0 is cool, 100 is like a candle
-  uint8_t tune[TUNES] = {50, 70, 40, 30, 35, 50, 50, 0, 50, 50, 0, 55, 50, 50, 100, 0, 100, 100, 0, 0, 0, 1};
+  uint8_t tune[TUNES] = {50, 70, 40, 30, 35, 50, 50, 0, 50, 50, 0, 55, 50, 50, 100, 0, 100, 100, 0, 0, 0, 1, 50};
   float restartRing = 0;  // 0 to 1 while the touch spot is held to restart
   bool stormOutside() const { return tune[STORM_SHOW] < 50; }
   void strike() { strikeNow = true; }
@@ -893,6 +894,12 @@ class Difuse {
       // 20% at night means 20% of the light. The usual curve would leave under one brightness step per LED, in dots.
       float dim = 1 + (fminf(1, nightBrightness / fmaxf(0.01f, brightness)) - 1) * nightMix, red = 0.4f * add[0] + 0.65f * add[1] + 0.4f * add[2];
       for (int k = 0; k < 3; k++) add[k] = dim * (add[k] + ((k ? 0 : red) - add[k]) * redMix);
+    } else {
+      // Ambiance brightness, for when the usual is too much and night mode too little. It goes by night mode's scale, so the
+      // same number gives the same light on both. Above the usual brightness it goes by that slider's own curve.
+      float want = fmaxf(0.05f, tune[AMBIANCE_GLOW] / 100.0f), usual = fmaxf(0.01f, brightness), share = want / usual;
+      if (share > 1) share *= share;
+      for (int k = 0; k < 3; k++) add[k] *= 1 + (share - 1) * nightMix;
     }
     for (int k = 0; k < 3; k++) roomLight[i][k] += add[k];
   }

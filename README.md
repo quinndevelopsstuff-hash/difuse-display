@@ -118,4 +118,6 @@ Power it from a USB-C charger, not a computer's USB port. The code limits the li
 
 The sun and moon displays need a rough location, which you set on the web page under Settings, Location. It is saved on the board, not in this repo.
 
+The storm, candle and fire can light the room instead of being something to look at. With "Ignore night mode" on, they keep their own color at night and use the Ambiance brightness slider. It has the same scale as the night brightness, so it can sit anywhere between night mode and your usual brightness.
+
 The ambiance page can play thunder, rain, a fire and crickets through your phone. They are all real recordings, credited in [sounds/CREDITS.md](sounds/CREDITS.md).
