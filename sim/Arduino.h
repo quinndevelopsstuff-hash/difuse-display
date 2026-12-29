@@ -10,7 +10,7 @@
 #include <chrono>
 #include <thread>
 #define ESP_ARDUINO_VERSION_MAJOR 2
-struct String{std::string s;String(const char*c=""):s(c){}String(const std::string&c):s(c){}
+struct String{void reserve(size_t){}std::string s;String(const char*c=""):s(c){}String(const std::string&c):s(c){}
 explicit String(int v):s(std::to_string(v)){}explicit String(unsigned v):s(std::to_string(v)){}explicit String(long v):s(std::to_string(v)){}
 String(double v,unsigned d):String((float)v,d){}String(float v,unsigned d){char b[32];snprintf(b,32,"%.*f",d,v);s=b;}
 size_t length()const{return s.size();}char operator[](size_t i)const{return s[i];}const char*c_str()const{return s.c_str();}

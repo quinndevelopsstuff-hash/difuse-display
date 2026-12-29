@@ -29,7 +29,7 @@
 #error "No update password yet. Run the one-time setup command first."
 #endif
 
-const char* VERSION_NAME = "0.55";
+const char* VERSION_NAME = "0.56";
 
 constexpr int TOUCH_PIN = 12;    // the hole marked 12, to the foil behind the circle on the back
 constexpr int PANEL_PIN = 2;     // the hole marked 2, to the panel's DIN (green wire)
@@ -75,7 +75,7 @@ std::atomic<int> gameNow[5];
 SemaphoreHandle_t lock;         // guards what the web server reads
 // The last 2 seconds of frames, so the page can fetch several at once and play them smoothly
 struct Frame { uint32_t ms; uint8_t pixels[PIXELS * 3]; };
-constexpr int KEPT = 60;
+constexpr int KEPT = 45;
 Frame frames[KEPT];
 uint32_t made = 0;              // how many frames so far; the next one goes in made % KEPT
 int boardFps = 0;
@@ -118,6 +118,10 @@ extern "C" bool verifyRollbackLater() { return true; }
 // This lets those versions install this one over WiFi.
 extern "C" const __attribute__((section(".rodata_custom_desc"), used)) struct { char mark[32]; uint8_t spare[224]; } updateMark = {"HomeSpanMagicCookie##2022", {0}};
 
+#include "health.h"
+Health health;
+std::atomic<int> troubleNow{0};  // the last thing it had to fix, kept through a restart
+
 void joinWifi() {
   WiFi.setHostname(HOSTNAME);
   WiFi.mode(WIFI_STA);
@@ -143,13 +147,16 @@ void startUpdates() {
   updatesReady = true;
 }
 
+std::atomic<bool> restarting{false};  // the touch spot was held for 10 seconds, or it has to fix itself
 // Keeps Difuse on the WiFi and listens for updates, apart from the drawing so neither holds up the other
 void networkTask(void*) {
   uint32_t triedAt = millis();
-  bool announced = false;
+  bool announced = false, wasOnline = false;
+  { Preferences note; note.begin("health"); troubleNow = note.getInt("last", 0); note.end(); }
   for (;;) {
     if (WiFi.status() == WL_CONNECTED) {
       triedAt = millis();
+      if (!wasOnline) { wasOnline = true; health.joined(); }
       if (!announced) {
         announced = MDNS.begin(HOSTNAME);  // difuse.local
         if (announced) MDNS.addService("http", "tcp", 80);
@@ -161,7 +168,17 @@ void networkTask(void*) {
       delay(200);
       joinWifi();
     }
+    if (WiFi.status() != WL_CONNECTED) wasOnline = false;
     if (updatesReady) ArduinoOTA.handle();
+    if (updating()) health.beatAt = millis();  // the display may pause during one
+    else if (Health::Trouble what = health.look(millis(), wasOnline, (uint32_t)WiFi.gatewayIP(), made, heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT))) {
+      troubleNow = what;
+      Preferences note;
+      note.begin("health"); note.putInt("last", what); note.putInt("count", note.getInt("count", 0) + 1); note.end();
+      if (what == Health::WIFI_STUCK) { WiFi.disconnect(); delay(200); joinWifi(); wasOnline = false; }
+      else if (what == Health::LOOP_STUCK) esp_restart();
+      else { restarting = true; delay(8000); esp_restart(); }  // the main loop saves everything first and restarts by itself, unless it can't
+    }
     delay(20);
   }
 }
@@ -258,6 +275,7 @@ void updateNetworks(double t, float dt) {
 
 // ---------- web server ----------
 esp_err_t sendPage(httpd_req_t* r) {
+  health.servedAt = millis();
   pageOpened = true;
   httpd_resp_set_type(r, "text/html; charset=utf-8");
   httpd_resp_set_hdr(r, "Cache-Control", "no-store");
@@ -278,6 +296,7 @@ esp_err_t sendIcon(httpd_req_t* r) { return sendFile(r, "image/png", ICON, sizeo
 esp_err_t sendFont(httpd_req_t* r) { return sendFile(r, "font/woff2", FONT, sizeof FONT); }
 esp_err_t sendManifest(httpd_req_t* r) { return sendFile(r, "application/manifest+json", MANIFEST, sizeof MANIFEST); }
 esp_err_t sendFrames(httpd_req_t* r) {  // GET /frames?after=MS sends every kept frame newer than that
+  health.servedAt = millis();
   char query[40], v[16];
   uint32_t after = 0;
   if (httpd_req_get_url_query_str(r, query, sizeof query) == ESP_OK && httpd_query_key_value(query, "after", v, sizeof v) == ESP_OK)
@@ -299,6 +318,7 @@ esp_err_t sendFrames(httpd_req_t* r) {  // GET /frames?after=MS sends every kept
   return httpd_resp_send_chunk(r, nullptr, 0);
 }
 esp_err_t sendStatus(httpd_req_t* r) {
+  health.servedAt = millis();
   xSemaphoreTake(lock, portMAX_DELAY);
   String copy = sharedStatus;
   xSemaphoreGive(lock);
@@ -307,6 +327,7 @@ esp_err_t sendStatus(httpd_req_t* r) {
   return httpd_resp_send(r, copy.c_str(), copy.length());
 }
 esp_err_t takeCommand(httpd_req_t* r) {  // POST /do?c=d&v=1
+  health.servedAt = millis();
   char query[40], c[4], v[12];
   if (httpd_req_get_url_query_str(r, query, sizeof query) != ESP_OK || httpd_query_key_value(query, "c", c, sizeof c) != ESP_OK)
     return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Missing command");
@@ -448,6 +469,7 @@ esp_err_t takeName(httpd_req_t* r) {  // POST /name?n=0 with the orb's name as t
 String whole(double v) { char text[24]; snprintf(text, sizeof text, "%.0f", v); return text; }  // for numbers that get big
 String sharedClock;  // alarms, timers and the stopwatch, for the page. Times are in the board's own milliseconds.
 esp_err_t sendClock(httpd_req_t* r) {
+  health.servedAt = millis();
   xSemaphoreTake(lock, portMAX_DELAY);
   String copy = sharedClock;
   xSemaphoreGive(lock);
@@ -495,6 +517,9 @@ void startServer() {
   config.max_uri_handlers = 24;
   config.lru_purge_enable = true;  // drop the oldest visitor instead of refusing a new one
   config.open_fn = onOpen;
+  config.keep_alive_enable = true;  // notice phones that left without a word
+  config.keep_alive_idle = 10; config.keep_alive_interval = 5; config.keep_alive_count = 3;
+  config.send_wait_timeout = 3; config.recv_wait_timeout = 3;  // it answers one at a time, so a phone that's gone can't hold up the others for long
   httpd_handle_t server = nullptr;
   if (httpd_start(&server, &config) != ESP_OK) { Serial.println("Web server failed to start"); return; }
   auto route = [&](const char* path, httpd_method_t method, esp_err_t (*handler)(httpd_req_t*)) {
@@ -570,7 +595,10 @@ std::atomic<int> wifiDrops{0};  // times it lost WiFi since it started
 bool proven = false;  // this version has run well enough to keep
 
 void shareStatus(bool timeKnown) {
-  String j = "{\"display\":" + String((int)difuse.display()) + ",\"mode\":" + String((int)difuse.mode());
+  static size_t usual = 1024;
+  String j;
+  j.reserve(usual + 200);  // in one piece, instead of growing through memory a hundred times
+  j += "{\"display\":" + String((int)difuse.display()) + ",\"mode\":" + String((int)difuse.mode());
   j += ",\"cycling\":" + String(difuse.cycling ? "true" : "false") + ",\"bright\":" + String((int)lroundf(difuse.brightness * 100));
   j += ",\"watts\":" + String((panelOn ? panel.amps + 0.2f : difuse.amps) * 5, 1) + ",\"time\":" + String(timeKnown ? "true" : "false");
   j += ",\"hue\":" + String((int)difuse.hue) + ",\"sat\":" + String((int)difuse.saturation);
@@ -588,6 +616,7 @@ void shareStatus(bool timeKnown) {
   j += ",\"eyes\":" + String((int)difuse.eyeKind) + ",\"focusEyes\":" + String(difuse.focusEyes ? 1 : 0) + ",\"peek\":" + String(difuse.peeks) + ",\"digital\":" + String(difuse.digital ? 1 : 0) + ",\"touch\":" + String(touchFeel.load()) + ",\"touching\":" + String(touchNow.load());
   // For finding out why it stopped answering, if it ever does
   j += ",\"free\":" + String((int)esp_get_free_heap_size()) + ",\"least\":" + String((int)esp_get_minimum_free_heap_size());
+  j += ",\"block\":" + String((int)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)) + ",\"fixed\":" + String(troubleNow.load());
   j += ",\"drops\":" + String(wifiDrops.load()) + ",\"why\":" + String((int)esp_reset_reason());
   j += ",\"photos\":" + String(difuse.photoCount) + ",\"address\":" + String(difuse.greeting ? 1 : 0);
   j += ",\"night\":" + String(nightMode ? 1 : 0) + ",\"updating\":" + String(updating() ? updateDone / 10 : -1);
@@ -642,6 +671,7 @@ void shareStatus(bool timeKnown) {
   }
   j += "]}";
   xSemaphoreTake(lock, portMAX_DELAY);
+  usual = j.length();
   sharedStatus = j;
   xSemaphoreGive(lock);
 }
@@ -666,7 +696,6 @@ void onWifi(WiFiEvent_t event, WiFiEventInfo_t info) {
 // The touch spot: tap for the next display, tap twice for a feeling, hold to sleep. Off until it's switched on in
 // Settings, because a pin with nothing on it picks up anything.
 TouchSpot touch;
-bool restarting = false;  // the touch spot was held for 10 seconds
 void checkTouch(double t) {
   static int was = 0;
   int feel = touchFeel;

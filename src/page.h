@@ -484,7 +484,12 @@ $('tiles').innerHTML=GROUPS.map(([g,...ds])=>`<h2>${g}</h2>`+ds.map(d=>`<button 
 const tiles=[];for(const t of $('tiles').querySelectorAll('.tile'))tiles[t.dataset.d]=t;
 function drawTiles(){tiles.forEach((t,d)=>t.firstChild.getContext('2d').drawImage(thumb(d),0,0))}
 let last=null,steps=[],cycle='',busy=Promise.resolve();
-const send=(c,v)=>busy=busy.then(()=>get(`/do?c=${c}&v=${v}`,{method:'POST'})).then(()=>setTimeout(status,600)).catch(()=>{});
+// Changes go out one at a time. While one is on its way, a newer value for the same slider replaces the one still waiting,
+// so sliding around never builds up a pile, however slow the WiFi is.
+const outbox=[],keyOf=(c,v)=>'bwfks'.includes(c)?c:'mi'.includes(c)||c=='g'&&(v/1000|0)!=4?c+(v/1000|0):'cr'.includes(c)?c+Math.floor(v/16777216):null;
+let fresher=0;const lookSoon=()=>{clearTimeout(fresher);fresher=setTimeout(status,600)};
+function send(c,v,again=0){const key=keyOf(c,v),at=key?outbox.findIndex(x=>x.key==key):-1;if(at>=0){if(again)return busy;outbox.splice(at,1)}outbox.push({c,v,key,again});
+ return busy=busy.then(()=>{const x=outbox.shift();if(x)return get(`/do?c=${x.c}&v=${x.v}`,{method:'POST'}).then(lookSoon,()=>{if(x.key&&x.again<2)wait(400).then(()=>send(x.c,x.v,x.again+1))})})}
 const hold=()=>sliding=performance.now(),held=()=>performance.now()-sliding<1500;
 function pick(d,cycling){hold();if(last){last={...last,display:d,cycling,mode:2,timerShown:0,watchShown:0};show(last)}send('d',d);if(cycling)send('a',0)}
 $('tiles').onclick=e=>{const t=e.target.closest('.tile');if(!t)return;const d=+t.dataset.d;pick(d,false);const own={[ORBS]:'orbs',[LAVA]:'lava'}[d];if(own){history.pushState(0,'');go('displays',own);document.querySelector('#d-'+own+' h1').focus({preventScroll:true})}else go('now')};
@@ -945,14 +950,14 @@ function show(s,mine){$('demos').hidden=!!s.demo;$('demoStop').hidden=!s.demo;$(
 function details(s){
  if(open=='nets'&&s.nets.length)$('nets').replaceChildren(...[...s.nets].sort((a,b)=>b.rssi-a.rssi).map(n=>{const l=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=n.name||'Hidden network';b.textContent='Channel '+n.ch+', '+n.rssi+' dBm';b.className='dim small';l.append(a,b);return l}));
  if(open=='pi')$('pi').textContent=s.piKnown?`fivepi is ${s.piLoad}% busy at ${heat(s)}. The display spins faster and turns red as it works harder.`:'Nothing from fivepi yet. On the Pi, run ./pi/install.sh in the Difuse folder once.';
- if(open=='about')$('facts').innerHTML=[['Version',s.version+(s.proven?'':', on trial')],['Running from',s.slot],['Up for',s.up<120?s.up+' sec':s.up<7200?Math.round(s.up/60)+' min':s.up<172800?Math.round(s.up/3600)+' hours':Math.round(s.up/86400)+' days'],[s.panel==1?'Power':'Power if the panel were on',s.watts+' W'],['Frames a second',`Board ${s.fps}, page ${fps}`],['Night mode',s.nightNow?'Dimmed now':'Not dimmed now'],['WiFi signal',s.rssi+' dBm'],['Lost WiFi',s.drops==1?'Once':s.drops+' times'],['Free memory',Math.round(s.free/1024)+' KB, least '+Math.round(s.least/1024)],['Last start',{1:'Plugged in',3:'Restarted itself',4:'Crashed',5:'Stuck',6:'Stuck',7:'Stuck',9:'Low power'}[s.why]||'Code '+s.why]].map(([a,b])=>`<li><span>${a}</span><span class="dim">${b}</span></li>`).join('')}
+ if(open=='about')$('facts').innerHTML=[['Version',s.version+(s.proven?'':', on trial')],['Running from',s.slot],['Up for',s.up<120?s.up+' sec':s.up<7200?Math.round(s.up/60)+' min':s.up<172800?Math.round(s.up/3600)+' hours':Math.round(s.up/86400)+' days'],[s.panel==1?'Power':'Power if the panel were on',s.watts+' W'],['Frames a second',`Board ${s.fps}, page ${fps}`],['Night mode',s.nightNow?'Dimmed now':'Not dimmed now'],['WiFi signal',s.rssi+' dBm'],['Lost WiFi',s.drops==1?'Once':s.drops+' times'],['Free memory',Math.round(s.free/1024)+' KB, least '+Math.round(s.least/1024)],...(s.fixed?[['Fixed by itself',['','WiFi was stuck','Page was stuck','Display was stuck','Ran out of memory'][s.fixed]]]:[]),['Last start',{1:'Plugged in',3:'Restarted itself',4:'Crashed',5:'Stuck',6:'Stuck',7:'Stuck',9:'Low power'}[s.why]||'Code '+s.why]].map(([a,b])=>`<li><span>${a}</span><span class="dim">${b}</span></li>`).join('')}
 $('address').onclick=()=>{send('A',1);toast('Scrolling difuse.local across the panel')};
 let version='';
-async function status(){try{const s=await get('/status');if(s.mode===undefined)return;
+let looking=false;async function status(){if(looking)return;looking=true;try{const s=await get('/status');looking=false;if(s.mode===undefined)return;
  if(version&&s.version!=version)return location.reload();version=s.version;   // the board was updated, so get its new page
  if(held()&&last)s.display=last.display,s.cycling=last.cycling,s.hue=last.hue,s.sat=last.sat,s.mode=last.mode==2&&s.mode!=0?2:s.mode;
  if(s.photos!==photos.length&&!held()&&!photosBusy)loadPhotos();
- if(s.clock!=clockRev&&(clockRev>=0||tab=='time'))getClock();const rang=ringNow;show(s);details(s);if(rang!=ringNow)drawEndings()}catch(e){}}
+ if(s.clock!=clockRev&&(clockRev>=0||tab=='time'))getClock();const rang=ringNow;show(s);details(s);if(rang!=ringNow)drawEndings()}catch(e){}looking=false}
 setInterval(()=>document.hidden||liveOn()||status(),1000);status();document.addEventListener('visibilitychange',()=>document.hidden||status());
 go('now');loadArt();loadPhotos();
 </script></body></html>)PAGE";

@@ -12,7 +12,7 @@ enum httpd_method_t{HTTP_GET,HTTP_POST};enum httpd_err{HTTPD_400_BAD_REQUEST,HTT
 struct httpd_req_t{int fd;std::string q,type,hdr;bool ch=false;std::string body;size_t content_len=0;};
 inline int httpd_req_recv(httpd_req_t*r,char*b,size_t n){n=std::min({n,r->body.size(),(size_t)300});memcpy(b,r->body.data(),n);r->body.erase(0,n);return n;}
 #define ESP_FAIL (-1)
-typedef void*httpd_handle_t;struct httpd_config_t{int stack_size;bool lru_purge_enable;int(*open_fn)(void*,int);int max_uri_handlers;};
+typedef void*httpd_handle_t;struct httpd_config_t{int stack_size;bool lru_purge_enable;int(*open_fn)(void*,int);int max_uri_handlers;bool keep_alive_enable;int keep_alive_idle,keep_alive_interval,keep_alive_count,send_wait_timeout,recv_wait_timeout;};
 #define HTTPD_DEFAULT_CONFIG() {4096,false,nullptr,8}
 struct httpd_uri_t{const char*uri;httpd_method_t method;esp_err_t(*handler)(httpd_req_t*);void*user_ctx;};inline std::map<std::string,httpd_uri_t>rt;
 inline void httpd_resp_set_type(httpd_req_t*r,const char*t){r->type=t;}inline void httpd_resp_set_hdr(httpd_req_t*,const char*,const char*){}

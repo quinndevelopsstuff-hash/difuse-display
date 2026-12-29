@@ -574,16 +574,22 @@ class Difuse {
     }
   }
 
-  // The line around the edge, gliding. at goes from 0 to 60, and each LED fades in as the front reaches it.
-  void drawSmooth(float at, float* flow, float dt, float f, bool fresh) {
+  // The line around the edge, gliding. at goes from 0 to 60. It's one long tail behind a soft front, like the orbs have, dark at
+  // the back and bright at the front. Every LED only follows how far the front is past it, so nothing jumps when the
+  // front moves on to the next one. before is whether there was a minute before this one, which then melts away.
+  static float tailAt(float behind) {
+    if (behind <= 0) return 0;
+    float in = ease(behind / 3);              // three LEDs share the front, so it's always between them
+    return in * in * (0.05f + 0.45f * expf(-behind / 15));  // squared, since that looks even to the eye
+  }
+  void drawSmooth(float at, bool before, float f) {
     for (int s = 0; s < EDGE; s++) {
-      float on = clamp01(at - s), head = at > s ? expf(-(at - s) / 1.6f) : 0;
-      flow[s] = fresh || on >= flow[s] ? on : fmaxf(on, flow[s] - dt / 0.7f);  // a full ring melts away at the new minute
-      float v = f * flow[s] * (0.2f + 0.22f * head);
+      float behind = at - s + 1.5f, v = fmaxf(tailAt(behind), tailAt(behind - EDGE));
+      if (before) v = fmaxf(v, tailAt(behind + EDGE) * (1 - ease(at / 4)));
+      v *= f;
       add(edgeSpot(s), v * 0.09f, v * 0.5f, v);
     }
   }
-  float glide[EDGE] = {};  // the clock's
   // Two numbers of up to two digits, one above the other
   void drawNumbers(int top, int low, float (*ink)[10], float dt, float f, bool fresh) {
     static const char* const DIGIT[10][6] = {{".####.", "##..##", "##..##", "##..##", "##..##", ".####."}, {"..##..", ".###..", "..##..", "..##..", "..##..", ".####."},
@@ -606,18 +612,18 @@ class Difuse {
   void drawDigital(float dt, float minute, float f) {
     int h = (int)hourNow % 12;
     bool fresh = fade[CLOCK] < 0.05f;
-    if (smooth) drawSmooth(secondNow + secondPart, glide, dt, f, fresh); else drawSeconds(dt, f, fresh);
+    if (smooth) drawSmooth(secondNow + secondPart, true, f); else drawSeconds(dt, f, fresh);
     drawNumbers(h ? h : 12, std::min(59, (int)(minute * 60)), ink, dt, f, fresh);
   }
 
   // The stopwatch: minutes over seconds, or hours over minutes after an hour. The edge goes around once a minute.
-  float watchFade = 0, watchInk[4][10] = {}, watchGlide[EDGE] = {};
+  float watchFade = 0, watchInk[4][10] = {};
   void drawWatch(double t, float dt, float f) {
     double at = clocks.watched(t);
     int all = (int)at;
     bool fresh = watchFade < 0.05f, stopped = !clocks.s.watch.running;
     f *= stopped ? 0.75f + 0.25f * wave(t, 2.4) : 1;
-    drawSmooth((float)fmod(at, 60), watchGlide, dt, f, fresh);
+    drawSmooth((float)fmod(at, 60), at >= 60, f);
     if (all < 3600) drawNumbers(all / 60, all % 60, watchInk, dt * 2, f, fresh); else drawNumbers(all / 3600 % 100, all / 60 % 60, watchInk, dt, f, fresh);
   }
 
